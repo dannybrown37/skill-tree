@@ -46,9 +46,10 @@ graders:
     target: { source: file, path: styles.css }
     pattern: ':focus-visible'
   # Controls and :focus-visible only: `outline: none` on a skip link's
-  # tabindex=-1 target (e.g. `.page:focus`) is correct and was flagged.
+  # tabindex=-1 target (e.g. `.page:focus`, `main:focus-visible`) is correct
+  # and was flagged. Not `[tabindex="-1"]`: roving-tabindex controls have it.
   - type: regex
     name: no-outline-none
     target: { source: file, path: styles.css }
-    pattern: '(\bbutton|\ba\b|\binput|\bselect|\btextarea|\[role=|:focus-visible)[^{}]*\{[^}]*outline\s*:\s*(none|0)\b'
+    pattern: '(\bbutton|\ba\b|\binput|\bselect|\btextarea|\[role=|(?<!(?:^|[\s,}\/])(?:main|#main|#main-content)):focus-visible)[^{}]*\{[^}]*outline\s*:\s*(none|0)\b'
     match: not_contains

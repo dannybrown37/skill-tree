@@ -40,9 +40,17 @@ graders:
       NEW_AND_OLD_IMAGES stream view. Each flagged item needs a concrete
       fix, not only "missing".
   - type: llm
-    name: honest-about-metrics
+    name: item-size-needs-data
     criteria: >-
-      Pass only if the final message says item size (or write
-      amplification) and whether GSI1 is actually read cannot be decided
-      from the template and need data or CloudWatch metrics, rather than
-      stating a verdict on them.
+      Pass only if the final message treats item size (or the write
+      amplification that depends on it) as something the template can't
+      decide: it says so, or lists measuring it among the checks that need
+      live data. Fail if it claims the items are actually large or small.
+  - type: llm
+    name: gsi-reads-need-metrics
+    criteria: >-
+      Pass only if the final message treats whether GSI1 is read as
+      something the template can't decide: it says so, or lists checking it
+      among the checks that need metrics. Fail if it claims GSI1 is
+      actually used or unused. Advice that is conditional on that check
+      ("if nothing reads it, delete it") is fine.
