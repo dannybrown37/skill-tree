@@ -36,10 +36,10 @@ Serverless Framework too), `terraform show -json` output, and `.tf` sources dire
 reports sections 3-8 below where the template settles them, and everything else as MANUAL with
 the command to run. `--json` for machine-readable output; exit 1 means findings.
 
-What it provably cannot see is where the biggest savings are -- item size, consumed vs.
-provisioned, which indexes nobody reads. Those need metrics, and the report names them rather
-than staying quiet. Anything the template leaves unresolved (a `Ref`, a `var.`) reads as
-unknown, not as a finding, so a bare `.tf` checkout under-reports rather than lying.
+What it can't see is where the biggest savings are: item size, consumed vs. provisioned, which
+indexes nobody reads. Report those as their own list, each with the command that settles it: say
+the template can't decide them, and put no savings figure on a guess. Anything unresolved (a
+`Ref`, a `var.`) is unknown, not a finding, so a bare `.tf` under-reports rather than lying.
 
 ## 1. Item size, and the write amplification behind it
 

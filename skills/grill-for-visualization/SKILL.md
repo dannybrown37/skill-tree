@@ -20,7 +20,10 @@ standard for everything below: composition, motion, typography, and the review c
 Use the round format and frontier rule from
 [grill-for-planning](../grill-for-planning/SKILL.md): ask every question whose prerequisites
 are settled in one numbered round, give a recommended answer for each, wait, recompute. Look
-facts up yourself (repo, docs, brand assets on disk); put decisions to the user.
+facts up yourself (repo, docs, brand assets on disk); put decisions to the user. A value you
+read from the source is settled: state it, and don't ask the user to confirm it unless two
+sources disagree. If the value might differ in production, list that as an assumption under
+the storyboard.
 
 The design tree, roughly in dependency order:
 

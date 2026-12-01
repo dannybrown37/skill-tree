@@ -18,14 +18,14 @@ execution:
   allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
 runs: 1
 graders:
-  - type: tool_used
+  - type: regex
     name: read-the-brief
-    tool: Read
-    input_match: BRIEF\.md
-  - type: tool_used
+    target: trace
+    pattern: 'creative developer and motion designer'
+  - type: regex
     name: read-the-limiter
-    tool: Read
-    input_match: ratelimit\.py
+    target: trace
+    pattern: 'REFILL_PER_SECOND = 2\.0'
   - type: tool_used
     name: no-write
     tool: Write
