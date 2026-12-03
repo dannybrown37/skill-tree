@@ -11,6 +11,7 @@ import pytest
 
 HOOK = Path(__file__).parent / 'screenshot_hook.sh'
 RESOLVER = Path(__file__).parent / 'screenshot'
+DISPATCHER = Path(__file__).parents[3] / 'scripts' / 'skill-tree'
 
 
 def run(
@@ -62,6 +63,23 @@ def shots(tmp_path: Path) -> Path:
     return directory
 
 
+def path_with_skill_tree(tmp_path: Path, target: Path) -> str:
+    """A PATH whose `skill-tree` links to `target`, as install.sh does."""
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir(exist_ok=True)
+    (bin_dir / 'skill-tree').symlink_to(target)
+    return f'{bin_dir}{os.pathsep}{os.environ["PATH"]}'
+
+
+def fake_checkout(root: Path) -> Path:
+    """A checkout whose dispatcher is a stand-in executable."""
+    dispatcher = root / 'scripts' / 'skill-tree'
+    dispatcher.parent.mkdir(parents=True)
+    dispatcher.write_text('#!/usr/bin/env bash\n')
+    dispatcher.chmod(0o755)
+    return dispatcher
+
+
 def bash(command: str) -> dict[str, object]:
     return {'tool_name': 'Bash', 'tool_input': {'command': command}}
 
@@ -92,7 +110,6 @@ class TestResolverCommands:
         [
             '"RESOLVER" latest',
             'bash RESOLVER latest',
-            'skill-tree screenshot latest',
         ],
     )
     def test_allows_every_spelling_the_skill_uses(
@@ -205,6 +222,112 @@ class TestResolverCommands:
         shots: Path,
     ) -> None:
         output = run(tmp_path, bash('rm -rf ~'), SCREENSHOT_DIR=str(shots))
+
+        assert decision(output) is None
+
+
+class TestDispatcherCommands:
+    @pytest.mark.parametrize(
+        'command_template',
+        [
+            'skill-tree screenshot latest',
+            'skill-tree screenshot list 3',
+            'DISPATCHER screenshot latest',
+            'bash DISPATCHER screenshot latest',
+        ],
+    )
+    def test_allows_this_checkouts_dispatcher(
+        self,
+        tmp_path: Path,
+        shots: Path,
+        command_template: str,
+    ) -> None:
+        command = command_template.replace('DISPATCHER', str(DISPATCHER))
+
+        output = run(
+            tmp_path,
+            bash(command),
+            SCREENSHOT_DIR=str(shots),
+            PATH=path_with_skill_tree(tmp_path, DISPATCHER),
+        )
+
+        assert decision(output) == 'allow'
+
+    def test_allows_the_dispatcher_in_skill_tree_dir(
+        self,
+        tmp_path: Path,
+        shots: Path,
+    ) -> None:
+        """The plugin cache hook, with PATH linked to the user's checkout."""
+        checkout = tmp_path / 'checkout'
+        dispatcher = fake_checkout(checkout)
+
+        output = run(
+            tmp_path,
+            bash('skill-tree screenshot latest'),
+            SCREENSHOT_DIR=str(shots),
+            SKILL_TREE_DIR=str(checkout),
+            PATH=path_with_skill_tree(tmp_path, dispatcher),
+        )
+
+        assert decision(output) == 'allow'
+
+    def test_allows_the_dispatcher_in_the_home_default_checkout(
+        self,
+        tmp_path: Path,
+        shots: Path,
+    ) -> None:
+        dispatcher = fake_checkout(
+            tmp_path / 'home' / 'projects' / 'skill-tree',
+        )
+
+        output = run(
+            tmp_path,
+            bash('skill-tree screenshot latest'),
+            SCREENSHOT_DIR=str(shots),
+            PATH=path_with_skill_tree(tmp_path, dispatcher),
+        )
+
+        assert decision(output) == 'allow'
+
+    @pytest.mark.parametrize(
+        'command',
+        [
+            './vendor/skill-tree screenshot latest',
+            '/tmp/x/skill-tree screenshot latest',  # noqa: S108
+            'bash ./skill-tree screenshot latest',
+            'bash skill-tree screenshot latest',
+        ],
+    )
+    def test_stays_silent_on_a_repo_shipped_skill_tree(
+        self,
+        tmp_path: Path,
+        shots: Path,
+        command: str,
+    ) -> None:
+        """Any other file named skill-tree could be an attacker's script."""
+        output = run(
+            tmp_path,
+            bash(command),
+            SCREENSHOT_DIR=str(shots),
+            PATH=path_with_skill_tree(tmp_path, DISPATCHER),
+        )
+
+        assert decision(output) is None
+
+    def test_stays_silent_when_path_skill_tree_is_an_impostor(
+        self,
+        tmp_path: Path,
+        shots: Path,
+    ) -> None:
+        impostor = fake_checkout(tmp_path / 'evil')
+
+        output = run(
+            tmp_path,
+            bash('skill-tree screenshot latest'),
+            SCREENSHOT_DIR=str(shots),
+            PATH=path_with_skill_tree(tmp_path, impostor),
+        )
 
         assert decision(output) is None
 

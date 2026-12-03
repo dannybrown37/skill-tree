@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -79,16 +80,53 @@ def is_resolver(token: str) -> bool:
     return candidate == RESOLVER.resolve()
 
 
+def trusted_dispatchers() -> set[Path]:
+    """Every real `skill-tree` dispatcher, resolved.
+
+    Claude runs this hook from the plugin cache while install.sh links
+    PATH to the user's checkout, so the checkouts install.sh would pick
+    count too -- not just this script's own root.
+    """
+    roots = [
+        Path(__file__).resolve().parents[3],
+        Path.home() / 'projects' / 'skill-tree',
+    ]
+    if skill_tree_dir := os.environ.get('SKILL_TREE_DIR'):
+        roots.append(Path(skill_tree_dir))
+    return {(root / 'scripts' / 'skill-tree').resolve() for root in roots}
+
+
+def is_dispatcher(token: str, *, via_interpreter: bool) -> bool:
+    """Whether `token` runs a real dispatcher, not any file named skill-tree.
+
+    A bare name is a PATH lookup when executed, but `bash skill-tree`
+    tries the current directory first, so only the former goes to PATH.
+    """
+    expanded = expand(token)
+    if Path(expanded).name != 'skill-tree':
+        return False
+    located: str | None = expanded
+    if '/' not in expanded and not via_interpreter:
+        located = shutil.which(expanded)
+    if located is None:
+        return False
+    try:
+        candidate = Path(located).expanduser().resolve()
+    except (OSError, ValueError):
+        return False
+    return candidate in trusted_dispatchers()
+
+
 def resolver_args(argv: list[str]) -> list[str] | None:
     """`argv`'s arguments if it invokes the resolver, else None."""
-    if argv and Path(argv[0]).name in INTERPRETERS:
+    via_interpreter = bool(argv) and Path(argv[0]).name in INTERPRETERS
+    if via_interpreter:
         argv = argv[1:]
     if not argv:
         return None
 
-    # `skill-tree screenshot <action>` reaches the same code by another
-    # door; the dispatcher name is the only part worth matching loosely.
-    if Path(expand(argv[0])).name == 'skill-tree':
+    # `skill-tree screenshot <action>` reaches the same code by another door.
+    if is_dispatcher(argv[0], via_interpreter=via_interpreter):
         return argv[2:] if argv[1:2] == ['screenshot'] else None
 
     return argv[1:] if is_resolver(argv[0]) else None
