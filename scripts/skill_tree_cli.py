@@ -517,7 +517,7 @@ def _leading_flag(root: Path, args: list[str]) -> int | None:
     """Handle a flag that belongs to us, or None to keep dispatching.
 
     Only a *leading* flag means us. Everything after the command belongs
-    to the command -- `skill-tree screenshot --help` is the screenshot
+    to the command -- `skill-tree handoff --help` is the handoff
     CLI's help, not ours, and swallowing it would make delegation a lie.
     """
     if not args:

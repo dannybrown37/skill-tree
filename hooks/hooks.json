@@ -1,16 +1,5 @@
 {
   "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash|Read",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/skills/screenshot/scripts/screenshot_hook.sh"
-          }
-        ]
-      }
-    ],
     "SessionStart": [
       {
         "hooks": [

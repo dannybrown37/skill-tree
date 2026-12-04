@@ -63,7 +63,6 @@ run on every session start:
   `claude plugin update` when a newer commit is on `main`.
 - `handoff_session_start.sh` prints the current repo's `docs/handoffs/<branch>/CURRENT.md`
   into context, if one exists.
-- A `PreToolUse` hook pre-approves reading images in your screenshots folder (below).
 
 **Try it (5 minutes):**
 
@@ -103,9 +102,6 @@ curl -fsSL https://raw.githubusercontent.com/dannybrown37/skill-tree/main/script
 
 Details (bare names, generated hooks, auto-update): [docs/copilot.md](docs/copilot.md).
 
-**Heads-up:** installing grants read access to images in your screenshots folder —
-[docs/screenshot-permissions.md](docs/screenshot-permissions.md).
-
 ## Skills
 
 Each lives at `skills/<name>/` with its own `SKILL.md`, `scripts/`, and `references/`.
@@ -132,13 +128,12 @@ Each lives at `skills/<name>/` with its own `SKILL.md`, `scripts/`, and `referen
 | `prototype` | The user wants a throwaway prototype to answer a design question — \"sanity-check this state model\", \"try a few layouts for this page\", \"does this logic feel right\". Picks a shareable-HTML logic demo or a switchable-variant UI route based on the question, then makes sure the prototype survives as a primary source instead of rotting in main. |
 | `python-style` | Read before writing Python code. Covers type hints, naming, error handling, tooling (uv, pytest, ruff), and testing conventions. |
 | `repo-audit` | Sanity-check a repo against the owner's quality preferences — pre-commit hooks, type checking, linting, test coverage, CLI ergonomics, secrets hygiene, dependency pinning, CLAUDE.md freshness, default-branch protection, auto-merge. Reports what's missing or drifted, doesn't fix it. |
-| `screenshot` | Invoke when the user refers to something on their screen — \"look at the screenshot\", \"see the screenshot I just took\", \"what does this dialog say\", \"look at my screen\" — whether or not they attached an image. |
 | `site-launch` | Quality checks before a website goes live, or for auditing one that already is — \"is this ready to ship\", \"why does my link look blank when I share it\", \"the site has no analytics\", \"add an RSS feed\". The checklist of things a site needs that aren't visible on the page itself. |
 | `skill-audit` | Invoke when reviewing a repo's skills or references for structural drift — e.g. \"review my skills\", \"audit skills/references\", \"is this a skill or a reference\", \"are my skills bloated/stale\", or after adding/renaming a skill. Works against either the `.claude/skills/` (dotfiles-style) or top-level `skills/` (skill-tree-style) layout. |
 | `split-pr` | Break a large branch into small, atomic, reviewable PRs, usually stacked. Use when the user says \"this branch is huge\", \"split this PR\", \"break this into atomic PRs\", \"stack these\", or \"/split-pr\". Plans the cut, waits for approval, then builds the branches, verifies each one, and opens the stacked PRs. |
 | `to-spec` | A conversation has settled on what to build and it's time to turn it into a written spec — \"turn this into a spec\", \"write this up\", \"spec this out\". Synthesis only: no interview. Pairs well with skill-tree:grill-for-planning, which is where the settled understanding usually comes from. |
 | `to-tickets` | Break a spec, plan, or conversation into tracer-bullet vertical-slice tickets with blocking edges — \"turn this into tickets\", \"break this down\", \"what's the work?\". Pairs with skill-tree:to-spec upstream and skill-tree:handoff downstream. |
-| `tui-screenshots` | Use for generating or refreshing TUI screenshots for docs — \"regenerate the screenshots\", \"the README screenshots are stale\". Drives a Textual/TUI app headlessly and exports SVG. Not for reading a user's screenshot — that is `screenshot`. |
+| `tui-screenshots` | Use for generating or refreshing TUI screenshots for docs — \"regenerate the screenshots\", \"the README screenshots are stale\". Drives a Textual/TUI app headlessly and exports SVG. Not for reading a user's screenshot. |
 | `two-axis-review` | Two-axis review of changes since a fixed point (commit, tag, HEAD~N, or default HEAD~1): Standards (does the code follow this repo's conventions?) and Spec (does the code do what it should?). Axes run as parallel sub-agents so neither masks the other. Use when the user says \"review against the spec\", \"does this follow our conventions\", \"standards and spec review\", or \"two-axis review\". Not a correctness bug hunt — that's the built-in `/code-review`. |
 | `ui-designer` | Design or restyle a web UI — landing pages, dashboards, docs sites, app chrome — or when the user asks why a site \"looks generic\", \"looks like a template\", or wants it to feel intentional. A running list of design lessons learned, applied as rules rather than suggestions. |
 | `verify` | Verify before answering whether something works, still passes, is gone, is used, or is correct — and whenever the user says \"can you confirm\", \"are you sure\", \"did that actually work\", or reports something is \"still\" broken. Produces the answer plus the evidence that would have falsified it. A failed GitHub Actions run is skill-tree:debug-ci instead. |

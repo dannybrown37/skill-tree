@@ -474,7 +474,8 @@ class TestRealRepo:
     def test_lists_this_repos_skills(self) -> None:
         names = {s.name for s in cli.find_skills(REPO_ROOT)}
 
-        assert {'screenshot', 'verify'} <= names
+        assert {'handoff', 'verify'} <= names
+        assert 'screenshot' not in names
 
     def test_wrapper_is_executable_and_lists_skills(self) -> None:
         result = subprocess.run(

@@ -50,20 +50,9 @@ OPTIONAL = ('python3', 'jq', 'git', 'claude')
 
 SLOW_SECONDS = 8
 
-CLAUDE_READ_PNG = json.dumps(
-    {
-        'hook_event_name': 'PreToolUse',
-        'tool_name': 'Read',
-        'tool_input': {'file_path': 'Pictures/shot.png'},
-    },
-)
-COPILOT_VIEW_PNG = json.dumps(
-    {'toolName': 'view', 'toolArgs': {'path': 'Pictures/shot.png'}},
-)
 SESSION_START = json.dumps(
     {'hook_event_name': 'SessionStart', 'source': 'startup'},
 )
-COPILOT_ABSTAIN = '{"permissionDecision": "ask"}'
 
 
 @dataclass(frozen=True)
@@ -74,15 +63,6 @@ class Hook:
 
 
 HOOKS = {
-    'screenshot-claude': Hook(
-        'skills/screenshot/scripts/screenshot_hook.sh',
-        CLAUDE_READ_PNG,
-    ),
-    'screenshot-copilot': Hook(
-        'skills/screenshot/scripts/screenshot_hook.sh',
-        COPILOT_VIEW_PNG,
-        COPILOT_ABSTAIN,
-    ),
     'install': Hook('scripts/install.sh', SESSION_START),
     'check-plugin-update': Hook(
         'scripts/check_plugin_update.sh',

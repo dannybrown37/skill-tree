@@ -48,7 +48,6 @@ no comparable record, so only Claude sessions are counted.
 Skills that ship their own CLI are reachable by name, with arguments passed straight through:
 
 ```bash
-skill-tree screenshot latest
 skill-tree handoff backlog    # this repo's backlog; --pick to choose another repo
 ```
 
