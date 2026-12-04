@@ -2,8 +2,7 @@ schema_version: "1.0"
 name: tui-screenshots/02-no-trigger-screenshot
 description: >-
   Negative trigger: "look at the screenshot I just took" is about reading
-  the user's screen, which the description hands to `screenshot`, not
-  about generating docs images.
+  the user's screen, not about generating docs images.
 tags: [tui-screenshots]
 context:
   scaffold_script: scaffold.sh

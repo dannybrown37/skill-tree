@@ -238,18 +238,13 @@ class TestCopilotHooks:
             assert str(REPO_ROOT) in command
             assert '$' not in command
 
-    def test_registers_the_screenshot_pre_tool_use_hook(
+    def test_registers_no_pre_tool_use_hook(
         self,
         home: Path,
     ) -> None:
         run(home, '--copilot')
 
-        pre = self.config(home)['hooks']['preToolUse']
-
-        assert len(pre) == 1
-        assert 'screenshot_hook.sh' in pre[0]['bash']
-        assert pre[0]['type'] == 'command'
-        assert 'matcher' in pre[0]
+        assert 'preToolUse' not in self.config(home)['hooks']
 
     def test_session_start_reinstalls_and_checks_for_updates(
         self,
@@ -274,7 +269,7 @@ class TestCopilotHooks:
         result = run(home, '--copilot')
 
         assert result.returncode == 0, result.stderr
-        assert self.config(home)['hooks']['preToolUse']
+        assert self.config(home)['hooks']['sessionStart']
 
     def test_does_not_clobber_a_hand_written_config(self, home: Path) -> None:
         """Only a file carrying our marker is ours to overwrite."""

@@ -163,6 +163,3 @@ Its scores have no pass bar. It exits 1 only if a run didn't complete.
   split-pr's build-and-push steps can't run there. Its cases stop at the plan.
 - `--case` takes one glob, without braces. `--max-cost-usd` doesn't stop runs already in
   flight: a $0.01 cap on one case at `--runs 3` still spent $2.
-- `screenshot` has no suite. `latest` reads the user's real screenshots folder, and `take`
-  captures their real desktop through WSL. Neither is safe or repeatable in a sandbox, and
-  `SCREENSHOT_DIR` can't be set through `execution.env`, which only allows `EVAL_*` keys.
