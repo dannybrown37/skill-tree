@@ -10,7 +10,7 @@ user-invocable: true
 
 - Always use type hints for all function parameters and return types.
 - The more business-critical the function, the stricter the typing — use Pydantic models or typed stubs (e.g., `mypy_boto3_*`) over bare `dict`/`list`.
-- Use `mypy` type checking, see the `git-a-grip` repo on this system or at https://github.com/dannybrown37/git-a-grip
+- Use `ty` type checking, see the `git-a-grip` repo on this system or at https://github.com/dannybrown37/git-a-grip
 
 ## Naming
 

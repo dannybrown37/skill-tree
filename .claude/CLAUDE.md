@@ -54,8 +54,8 @@ is about Claude's alias collapsing, not a general preference — don't carry it 
 Global defaults (TDD, human-in-the-loop, no git writes, type hints, parametrize) apply; only
 what's specific to this repo is here.
 
-- Python: ruff (`.ruff.toml`), mypy (`mypy.ini`). mypy checks sources only — tests are
-  excluded; run it bare (`uv run --with mypy mypy`), never with targets, so the hook and the
+- Python: ruff (`.ruff.toml`), ty (`ty.toml`). ty checks sources only — tests are
+  excluded; run it bare (`uv run --with ty ty check`), never with targets, so the hook and the
   terminal agree.
 - Bash (any shell glue a skill ships): shellcheck + shfmt clean, `set -euo pipefail`, quote all
   expansions.

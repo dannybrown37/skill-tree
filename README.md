@@ -156,7 +156,7 @@ skill-tree test   # tests only
 just eval <skill> # behavioral evals in evals/<skill>/ (calls Claude, spends tokens)
 ```
 
-Pre-commit runs ruff, mypy, shellcheck, and `scripts/check_skill_structure.py`; the test suite
+Pre-commit runs ruff, ty, shellcheck, and `scripts/check_skill_structure.py`; the test suite
 runs at pre-push.
 
 ## License

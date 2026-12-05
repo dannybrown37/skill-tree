@@ -56,7 +56,7 @@ The repo should have a `.pre-commit-config.yaml`. If it does:
 - Run `prek run --all-files` (or `pre-commit run --all-files`) and report failures.
 - Check that the hook list includes at minimum: a linter, a formatter, a secret scanner
   (gitleaks or equivalent), and end-of-file-fixer.
-- If the repo has Python: ruff-check, ruff-format, mypy, and pytest hooks should be present.
+- If the repo has Python: ruff-check, ruff-format, ty (or legacy mypy), and pytest hooks should be present.
 - If the repo has shell scripts: shellcheck and shfmt hooks should be present.
 - If the repo uses commitizen: both the early hook and the commit-msg hook should be present.
 
@@ -64,8 +64,8 @@ If no `.pre-commit-config.yaml` exists, flag it and skip to the next section.
 
 ### 2. Type checking
 
-- **Python:** mypy config (`mypy.ini`, `[tool.mypy]`, or `setup.cfg`) at the root or in each
-  subproject's own dir. Run `uv run --with mypy mypy` (bare, no targets) and report errors.
+- **Python:** ty config (`ty.toml`, `[tool.ty]`, or a `ty` hook) at the root or in each
+  subproject's own dir. Run `uv run --with ty ty check` (bare) and report errors. mypy still passes.
 - **TypeScript:** `tsconfig.json` reaches `strict: true`, directly or via `extends`. Run `npx tsc --noEmit`.
 - **Neither:** skip.
 

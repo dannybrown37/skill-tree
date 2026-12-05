@@ -2,13 +2,13 @@
 """Deterministic half of the repo-audit checklist, over a working tree.
 
 Every check here answers from files on disk. The sections that need a
-tool actually run -- the test suite, mypy, ruff, `prek run` -- are
+tool actually run -- the test suite, ty, ruff, `prek run` -- are
 reported as MANUAL with the command, because "the tool isn't installed"
 and "the repo is fine" are different answers and only the caller can tell
 them apart.
 
-Configuration presence is still checked statically: a repo with no mypy
-config fails section 2 without anyone running mypy.
+Configuration presence is still checked statically: a repo with no type
+checker config fails section 2 without anyone running one.
 """
 
 import argparse
@@ -50,7 +50,9 @@ PYTHON_MARKERS = (
 NODE_MARKERS = ('package.json',)
 
 REQUIRED_HOOKS = ('gitleaks', 'end-of-file-fixer')
-PYTHON_HOOKS = ('ruff-check', 'ruff-format', 'mypy', 'pytest')
+PYTHON_HOOKS = ('ruff-check', 'ruff-format', 'ty', 'pytest')
+# Repos not yet moved to ty still count as type-checked.
+HOOK_ALTERNATIVES = {'ty': ('mypy',)}
 SHELL_HOOKS = ('shellcheck', 'shfmt')
 
 GITIGNORE_SECRET_PATTERNS = ('.env', '*.pem', 'credentials')
@@ -199,7 +201,7 @@ def detect_stack(root: Path) -> Stack:
     """What to hold this repo to, inferred from manifests and sources.
 
     Sources count, not just manifests: a repo that is a pile of scripts
-    with a mypy.ini and no pyproject.toml is still Python, and keying
+    with a ty.toml and no pyproject.toml is still Python, and keying
     only on manifests made every language check silently n/a for it.
     """
     suffixes = {path.suffix for path in source_files(root)}
@@ -236,7 +238,18 @@ def _pyproject(directory: Path) -> dict[str, object]:
 
 
 def _missing(text: str, hooks: Iterable[str]) -> list[str]:
-    return [hook for hook in hooks if f'id: {hook}' not in text]
+    return [
+        hook
+        for hook in hooks
+        if not any(
+            _has_hook(text, name)
+            for name in (hook, *HOOK_ALTERNATIVES.get(hook, ()))
+        )
+    ]
+
+
+def _has_hook(text: str, hook: str) -> bool:
+    return re.search(rf'id: {re.escape(hook)}(?![\w-])', text) is not None
 
 
 def check_precommit(root: Path, stack: Stack) -> CheckResult:
@@ -283,7 +296,7 @@ def python_projects(root: Path) -> list[Path]:
     """Directories that own Python sources: each file's nearest manifest.
 
     A monorepo's `api/` and `scraper/` each carry their own pyproject, and
-    holding only the root to a mypy config failed every such layout.
+    holding only the root to a type checker config failed every such layout.
     Sources with no manifest above them belong to the root.
     """
     files = list(source_files(root))
@@ -318,20 +331,26 @@ def _uncovered(
     return missing
 
 
-def _has_mypy_config(directory: Path) -> bool:
+def _has_type_config(directory: Path) -> bool:
+    tool = _pyproject(directory).get('tool', {})
     return (
-        (directory / 'mypy.ini').is_file()
-        or (directory / '.mypy.ini').is_file()
-        or 'mypy' in _pyproject(directory).get('tool', {})  # type: ignore[operator]
+        any(
+            (directory / name).is_file()
+            for name in ('ty.toml', 'mypy.ini', '.mypy.ini')
+        )
+        or (isinstance(tool, dict) and bool({'ty', 'mypy'} & tool.keys()))
         or '[mypy]' in _read(directory / 'setup.cfg')
+        # ty runs with zero config, so its hook alone is enough.
+        or _has_hook(_read(directory / '.pre-commit-config.yaml'), 'ty')
     )
 
 
 def _has_ruff_config(directory: Path) -> bool:
+    tool = _pyproject(directory).get('tool', {})
     return (
         (directory / '.ruff.toml').is_file()
         or (directory / 'ruff.toml').is_file()
-        or 'ruff' in _pyproject(directory).get('tool', {})  # type: ignore[operator]
+        or (isinstance(tool, dict) and 'ruff' in tool)
     )
 
 
@@ -445,10 +464,10 @@ def check_typecheck_config(root: Path, stack: Stack) -> CheckResult:
     problems: list[str] = []
 
     if stack.python:
-        missing = _uncovered(root, python_projects(root), _has_mypy_config)
+        missing = _uncovered(root, python_projects(root), _has_type_config)
         if missing:
             problems.append(
-                'no mypy config (mypy.ini, [tool.mypy], or setup.cfg)'
+                'no type checker config (ty.toml, [tool.ty], or mypy)'
                 + _where(missing),
             )
 
@@ -476,8 +495,8 @@ def check_typecheck_config(root: Path, stack: Stack) -> CheckResult:
         2,
         'Type checking',
         Status.PASS,
-        'a type checker is configured. Run it bare (`uv run --with mypy '
-        'mypy`, `npx tsc --noEmit`) to confirm it is clean.',
+        'a type checker is configured. Run it bare (`uv run --with ty ty '
+        'check`, `npx tsc --noEmit`) to confirm it is clean.',
     )
 
 
