@@ -83,6 +83,8 @@ express, so it has its own runner. The recipe's quick default is the skill arm, 
 a Sonnet judge. See `handoff/README.md` for the full comparison and what its metrics mean.
 Its scores have no pass bar. It exits 1 only if a run didn't complete.
 
+Sweep results by month, plus the suites not yet swept, are in `sweeps/` (latest: `sweeps/2026-12.md`).
+
 ## Layout
 
 - `<skill>/<NN-case>/case.yaml`: one case. Its `scaffold.sh`, if any, builds the workspace.
