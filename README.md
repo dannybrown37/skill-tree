@@ -128,6 +128,7 @@ Each lives at `skills/<name>/` with its own `SKILL.md`, `scripts/`, and `referen
 | `prototype` | The user wants a throwaway prototype to answer a design question — \"sanity-check this state model\", \"try a few layouts for this page\", \"does this logic feel right\". Picks a shareable-HTML logic demo or a switchable-variant UI route based on the question, then makes sure the prototype survives as a primary source instead of rotting in main. |
 | `python-style` | Read before writing Python code. Covers type hints, naming, error handling, tooling (uv, pytest, ruff), and testing conventions. |
 | `repo-audit` | Sanity-check a repo against the owner's quality preferences — pre-commit hooks, type checking, linting, test coverage, CLI ergonomics, secrets hygiene, dependency pinning, CLAUDE.md freshness, default-branch protection, auto-merge. Reports what's missing or drifted, doesn't fix it. |
+| `shortcuts` | Make an iOS/macOS Shortcut by writing its plist — \"make a Shortcut that…\", \"build a .shortcut file\", \"generate a Shortcuts plist\", \"automate this on my iPhone\". Covers action identifiers, variable wiring (OutputUUID / attachmentsByRange), control flow, and a checker that catches broken wiring before import. Signing needs a Mac. |
 | `site-launch` | Quality checks before a website goes live, or for auditing one that already is — \"is this ready to ship\", \"why does my link look blank when I share it\", \"the site has no analytics\", \"add an RSS feed\". The checklist of things a site needs that aren't visible on the page itself. |
 | `skill-audit` | Invoke when reviewing a repo's skills or references for structural drift — e.g. \"review my skills\", \"audit skills/references\", \"is this a skill or a reference\", \"are my skills bloated/stale\", or after adding/renaming a skill. Works against either the `.claude/skills/` (dotfiles-style) or top-level `skills/` (skill-tree-style) layout. |
 | `split-pr` | Break a large branch into small, atomic, reviewable PRs, usually stacked. Use when the user says \"this branch is huge\", \"split this PR\", \"break this into atomic PRs\", \"stack these\", or \"/split-pr\". Plans the cut, waits for approval, then builds the branches, verifies each one, and opens the stacked PRs. |
@@ -161,4 +162,6 @@ runs at pre-push.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). `skills/shortcuts/references/` is vendored from
+[drewocarr/generate-shortcuts-skill](https://github.com/drewocarr/generate-shortcuts-skill)
+(MIT); see its [NOTICE](skills/shortcuts/references/NOTICE.md).

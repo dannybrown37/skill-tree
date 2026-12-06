@@ -294,9 +294,15 @@ def cmd_doctor(root: Path, _args: list[str]) -> int:
     print()
 
     for skill in skills:
-        on_path = (
-            ' (also on PATH)' if skill.cli and shutil.which(skill.name) else ''
+        # A skill can share its name with a system command (`shortcuts`
+        # on macOS), so finding the name on PATH isn't enough.
+        found = shutil.which(skill.name)
+        ours = bool(
+            skill.cli
+            and found
+            and Path(found).resolve() == skill.cli.resolve(),
         )
+        on_path = ' (also on PATH)' if ours else ''
         marker = 'CLI ' if skill.cli else '    '
         print(f'  {marker}{skill.name}{on_path}')
     return 0

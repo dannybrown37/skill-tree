@@ -19,3 +19,9 @@ repo-audit: 179
 # No CLI, but the same shape: twelve numbered lessons, each ending in its
 # own Check. Moving lessons into references/ splits the list.
 ui-designer: 195
+
+# Reference files over 500 lines, keyed by path under skills/.
+# Vendored unchanged from upstream (see references/NOTICE.md), so splitting
+# them would fork the copy; re-pin when bumping the upstream commit.
+shortcuts/references/ACTIONS.md: 638
+shortcuts/references/EXAMPLES.md: 589
