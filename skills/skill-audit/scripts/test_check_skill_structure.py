@@ -274,6 +274,43 @@ def test_an_unusable_baseline_entry_is_ignored(
     )
 
 
+def write_long_reference(tmp_path: Path, lines: int) -> Path:
+    skill_dir = write_skill(tmp_path, 'widget', VALID_SKILL)
+    references = skill_dir / 'references'
+    references.mkdir()
+    (references / 'BIG.md').write_text('line\n' * lines)
+    return skill_dir
+
+
+@pytest.mark.parametrize(
+    ('lines', 'baseline', 'warns'),
+    [
+        pytest.param(600, 'widget/references/BIG.md: 600\n', False, id='pin'),
+        pytest.param(601, 'widget/references/BIG.md: 600\n', True, id='grew'),
+        pytest.param(600, 'widget: 600\n', True, id='skill-entry-only'),
+        pytest.param(
+            600,
+            'gadget/references/BIG.md: 600\n',
+            True,
+            id='other-skill',
+        ),
+    ],
+)
+def test_the_baseline_can_pin_a_long_reference(
+    tmp_path: Path,
+    lines: int,
+    baseline: str,
+    *,
+    warns: bool,
+) -> None:
+    skill_dir = write_long_reference(tmp_path, lines)
+    write_baseline(skill_dir, baseline)
+
+    found = warnings(skill_dir, tmp_path)
+
+    assert any('references/BIG.md' in m for m in found) is warns, found
+
+
 def test_no_baseline_file_at_all_is_fine(tmp_path: Path) -> None:
     skill_dir = write_long_skill(tmp_path, 40)
 
