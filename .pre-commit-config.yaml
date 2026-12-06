@@ -5,7 +5,7 @@ repos:
   # These live in git-a-grip so every repo shares one copy. Releasing is no
   # longer a hook: run `git-release` (aliased to gp) to bump, tag and push.
   - repo: https://github.com/dannybrown37/git-a-grip
-    rev: v0.16.2
+    rev: v0.17.0
     hooks:
       - id: commitizen-early
         fail_fast: true
@@ -13,7 +13,7 @@ repos:
         args: [--config, .ruff.toml]
       - id: ruff-format
         args: [--config, .ruff.toml]
-      - id: mypy
+      - id: ty
       - id: pytest
         args: ['--runner=uv run pytest', scripts/, skills/, -q]
         files: ^(scripts|skills)/.*\.py$

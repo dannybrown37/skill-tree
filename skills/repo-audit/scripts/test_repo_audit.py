@@ -40,9 +40,9 @@ repos:
     hooks:
       - id: ruff-check
       - id: ruff-format
-  - repo: https://github.com/pre-commit/mirrors-mypy
+  - repo: https://github.com/dannybrown37/git-a-grip
     hooks:
-      - id: mypy
+      - id: ty
   - repo: local
     hooks:
       - id: pytest
@@ -175,7 +175,7 @@ class TestPrecommit:
 
     @pytest.mark.parametrize(
         'hook',
-        ['gitleaks', 'end-of-file-fixer', 'ruff-check', 'mypy', 'pytest'],
+        ['gitleaks', 'end-of-file-fixer', 'ruff-check', 'ty', 'pytest'],
     )
     def test_names_each_missing_hook(
         self,
@@ -192,6 +192,26 @@ class TestPrecommit:
         )
         assert result.status is Status.FAIL
         assert hook in result.detail
+
+    @pytest.mark.parametrize(
+        ('hook', 'status'),
+        [('mypy', Status.PASS), ('typos', Status.FAIL)],
+    )
+    def test_type_hook_alternatives(
+        self,
+        clean_python_repo: Path,
+        hook: str,
+        status: Status,
+    ) -> None:
+        config = clean_python_repo / '.pre-commit-config.yaml'
+        config.write_text(
+            config.read_text().replace('- id: ty\n', f'- id: {hook}\n'),
+        )
+        result = check_precommit(
+            clean_python_repo,
+            detect_stack(clean_python_repo),
+        )
+        assert result.status is status
 
     def test_python_hooks_not_required_without_python(
         self,
@@ -232,8 +252,23 @@ class TestTypecheckConfig:
         )
         assert result.status is Status.PASS
 
-    def test_python_accepts_pyproject_section(self, tmp_path: Path) -> None:
-        write(tmp_path, 'pyproject.toml', '[tool.mypy]\nstrict = true\n')
+    @pytest.mark.parametrize(
+        ('name', 'text'),
+        [
+            ('pyproject.toml', '[tool.mypy]\nstrict = true\n'),
+            ('pyproject.toml', '[tool.ty.src]\ninclude = ["x"]\n'),
+            ('ty.toml', '[src]\n'),
+            ('.pre-commit-config.yaml', '      - id: ty\n'),
+        ],
+    )
+    def test_python_accepts_type_checker_config(
+        self,
+        tmp_path: Path,
+        name: str,
+        text: str,
+    ) -> None:
+        write(tmp_path, 'app.py', 'x = 1\n')
+        write(tmp_path, name, text)
         result = check_typecheck_config(tmp_path, detect_stack(tmp_path))
         assert result.status is Status.PASS
 
@@ -241,7 +276,7 @@ class TestTypecheckConfig:
         write(tmp_path, 'pyproject.toml', '[project]\nname = "x"\n')
         result = check_typecheck_config(tmp_path, detect_stack(tmp_path))
         assert result.status is Status.FAIL
-        assert 'mypy' in result.detail
+        assert 'ty.toml' in result.detail
 
     def test_typescript_requires_strict(self, tmp_path: Path) -> None:
         write(tmp_path, 'package.json', '{}')

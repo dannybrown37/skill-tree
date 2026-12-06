@@ -23,7 +23,7 @@ import argparse
 import json
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -395,7 +395,7 @@ def replace_autoscaled(table: Table, hints: str) -> Table:
     )
     if not autoscaled:
         return table
-    return Table(**{**vars(table), 'autoscaled': True})
+    return replace(table, autoscaled=True)
 
 
 HCL_RESOURCE = re.compile(

@@ -1,0 +1,12 @@
+# The `ty` hook passes no targets, so this file is the single answer to
+# "what does this repo type-check". Sources only: the test files lean on
+# monkeypatch and pytest idioms, and widening it is its own change.
+[src]
+include = ["scripts", "skills", "evals"]
+exclude = ["**/test_*.py", "**/conftest.py"]
+
+# PyYAML is an optional, lazily-imported dependency of the
+# dynamodb-cost-audit CLI (CloudFormation YAML only), so it is not
+# installed for a bare `uv run --with ty ty check`.
+[analysis]
+allowed-unresolved-imports = ["yaml"]
