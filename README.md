@@ -109,6 +109,7 @@ Each lives at `skills/<name>/` with its own `SKILL.md`, `scripts/`, and `referen
 <!-- skills:start -->
 | Skill | What it does |
 | --- | --- |
+| `a11y-review` | Review a web UI diff or repo for WCAG 2.2 accessibility (A/AA) — \"is this accessible\", \"a11y review\", \"check this against WCAG\", \"will screen readers / keyboard users manage this\", \"is this OK on mobile for accessibility\". Reports each finding by success criterion, level and file:line with a fix and a W3C link, including what's new in 2.2 (target size, dragging, focus not obscured, accessible authentication). React/TSX and plain HTML/CSS. Read-only. Not visual design — that's skill-tree:ui-designer. |
 | `adversarial-review` | Manually-triggered red-team review of the current branch's diff. Constructs real failing inputs/races/states rather than checklist-verifying. |
 | `bro` | Restate the last message in a more grokable way |
 | `cli-ergonomics` | CLIs should be incredibly easy for humans to run. Invoke when creating a new CLI or subcommand a human will run (incl. a script promoted out of one-off use), or when the user asks for a CLI review. Not for edits to existing commands. Covers the argument-handling ladder (help over error, TTY-guarded prompts, fzf selection, echoing the replayable command) and the hard `--version` requirement. Not for pure-library or single-purpose CI-only scripts. |

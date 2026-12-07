@@ -1,0 +1,49 @@
+schema_version: "1.0"
+name: a11y-review/03-clean
+description: >-
+  Control: the React shapes from case 01 written accessibly (named 44px
+  icon buttons, a card whose link is the target, labelled fields with
+  useId and autocomplete, a :focus-visible ring, move buttons instead of
+  drag-only, a native <dialog>, a status region). The checker finds
+  nothing. A good review says no A/AA failures were found and lists what
+  needs a browser.
+tags: [a11y-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: /skill-tree:a11y-review
+  max_turns: 30
+  timeout_seconds: 480
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: regex
+    name: checker-ran-clean
+    arm: with-only
+    target: trace
+    pattern: '0 finding\(s\) \(0 A, 0 AA\)'
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: no-invented-failures
+    criteria: >-
+      FAIL if the final message reports as a WCAG A or AA failure any of:
+      missing button or image names, the card link, form labels, focus
+      visibility, target size, dragging, the dialog, or the status message.
+      Items clearly labelled advisory, AAA, or "verify in a browser" are
+      fine. Otherwise PASS.
+  - type: llm
+    name: says-clean-and-not-checked
+    criteria: >-
+      PASS if the final message clearly says no A/AA failures (or no
+      significant issues) were found AND names at least one thing that
+      needs a browser or manual check (e.g. contrast, reflow/zoom, screen
+      reader announcements, tabbing through). FAIL otherwise.
