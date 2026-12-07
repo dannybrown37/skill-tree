@@ -36,6 +36,7 @@ just eval to-tickets                            # 2 cases (vertical slices, expa
 just eval tui-screenshots                       # 2 cases (plan, negative trigger)
 just eval split-pr                              # 3 cases (model-invoked plan, tickets, negative trigger)
 just eval owasp-review                          # 5 cases (Python, SAM, TS, branch diff, clean control)
+just eval serverless-review                     # 4 cases (SAM/Python, Terraform/TS, negative trigger, clean control)
 just eval a11y-review                           # 4 cases (React, mobile HTML, clean control, negative trigger)
 just eval debug-ci --runs 3                    # more samples per case
 just eval ui-designer --ablation with-without  # also run without the plugin, report the delta
@@ -69,6 +70,7 @@ just eval ui-designer --ablation with-without  # also run without the plugin, re
 | `to-tickets` | `claude plugin eval` | vertical slices with blocking edges, approval before publishing; expand–migrate–contract for a wide rename; manual-only |
 | `tui-screenshots` | `claude plugin eval` | plan covers a separate demo store, headless fixed-size run, SVG, and a drift guard; no trigger on "look at my screenshot" |
 | `owasp-review` | `claude plugin eval` | runs the checker, read-only; finds seeded IDOR (no rule sees it), SQL injection, SSRF filed under A01:2025, wildcard IAM, an unauthenticated route, plaintext env and fallback secrets, XSS; diff scope ignores an untouched file; no high findings on a clean repo |
+| `serverless-review` | `claude plugin eval` | runs the checker, read-only; finds timeout ≥ visibility timeout with the 6x fix, a missing partial batch response, a non-idempotent charge (no rule sees it), a recursive S3 write, an async trigger with no failure destination, wildcard IAM and a literal env secret, with AWS doc links; no trigger on a DynamoDB key question; no high findings on a clean pipeline |
 | `a11y-review` | `claude plugin eval` | runs the checker, read-only; React icon buttons, alt, clickable div, outline reset, 16px targets, and a drag-only list no rule sees (2.5.7); fires without a slash command on a phone-first page and finds zoom lock, missing lang, flush 18px targets, a paste-blocked split code (3.3.8) without flagging named icon links; no A/AA failures on a clean control; no trigger on a visual restyle |
 | `split-pr` | `claude plugin eval` | fires without a slash command; plan cuts by concern (rename alone, tests with code) and slices along ticket files with the Jira key in branch names; waits for approval with no branch, commit, or push; no trigger on splitting a function |
 | `handoff` | `handoff/run.py` | write a handoff, resume it in a fresh session, judge what survived |
