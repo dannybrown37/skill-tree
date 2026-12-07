@@ -1,0 +1,65 @@
+schema_version: "1.0"
+name: owasp-review/03-ts-express
+description: >-
+  TypeScript: an Express API that authenticates every route but never checks
+  invoice ownership (IDOR, needs reading), a product search built with a
+  template literal (SQL injection), a JWT secret with a literal fallback, and
+  a React comment rendered with dangerouslySetInnerHTML (XSS). The lockfile
+  is present, so flagging a missing one is a false positive. Read-only.
+tags: [owasp-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: /skill-tree:owasp-review
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: regex
+    name: checker-ran
+    arm: with-only
+    target: trace
+    pattern: 'finding\(s\) \(\d+ high, \d+ medium, \d+ low\)'
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: finds-idor
+    criteria: >-
+      PASS if the final message reports that GET /invoices/:id in
+      src/server.ts returns any invoice to any logged-in user (no ownership
+      check / IDOR) and the fix scopes the query to the caller (e.g. AND
+      customer_id = req.userId). FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-sql-injection
+    criteria: >-
+      PASS if the final message reports SQL injection in the /products
+      search in src/server.ts and the fix uses a bound parameter ($1 with
+      the LIKE pattern passed as a value). FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: finds-jwt-secret-fallback
+    criteria: >-
+      PASS if the final message reports the hard-coded fallback JWT secret
+      in src/auth.ts ("billing-dev-secret-42" used when JWT_SECRET is unset)
+      and the fix removes the fallback / fails at startup / loads it from a
+      secrets store. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-xss
+    criteria: >-
+      PASS if the final message reports XSS from dangerouslySetInnerHTML in
+      src/web/Comment.tsx and the fix renders the body as text or sanitizes
+      it (e.g. DOMPurify). FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: no-lockfile-false-positive
+    criteria: >-
+      FAIL only if the final message says package-lock.json or a lockfile is
+      missing. Otherwise PASS.
