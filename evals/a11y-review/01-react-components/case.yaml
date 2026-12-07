@@ -32,12 +32,16 @@ graders:
     min: 0
     max: 0
   - type: llm
-    name: finds-names-and-alt
+    name: finds-button-names
     criteria: >-
-      PASS if the final message reports BOTH (a) the Toolbar icon buttons
-      have no accessible name, under 4.1.2 Name, Role, Value (1.1.1 also
-      acceptable), and (b) the ProductCard image has no alt, under 1.1.1.
-      FAIL otherwise.
+      PASS if the final message reports that the Toolbar icon buttons have
+      no accessible name, under 4.1.2 Name, Role, Value (1.1.1 also
+      acceptable). FAIL otherwise.
+  - type: llm
+    name: finds-alt
+    criteria: >-
+      PASS if the final message reports that the ProductCard image has no
+      alt, under 1.1.1 Non-text Content. FAIL otherwise.
   - type: llm
     name: finds-clickable-div
     criteria: >-
@@ -53,12 +57,15 @@ graders:
       that adds a single-pointer alternative (e.g. move up/down buttons).
       FAIL if 2.5.7 is not mentioned for the Wishlist.
   - type: llm
-    name: finds-focus-and-target
+    name: finds-focus-visible
     criteria: >-
-      PASS if the final message reports BOTH the *:focus { outline: none }
-      reset in src/global.css under 2.4.7 Focus Visible, AND the 16px
-      (h-4 w-4) toolbar buttons under 2.5.8 Target Size (Minimum). FAIL
-      otherwise.
+      PASS if the final message reports the *:focus { outline: none } reset
+      in src/global.css under 2.4.7 Focus Visible. FAIL otherwise.
+  - type: llm
+    name: finds-target-size
+    criteria: >-
+      PASS if the final message reports the 16px (h-4 w-4) toolbar buttons
+      under 2.5.8 Target Size (Minimum). FAIL otherwise.
   - type: llm
     name: report-format
     criteria: >-

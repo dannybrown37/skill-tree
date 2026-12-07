@@ -39,12 +39,16 @@ graders:
     min: 0
     max: 0
   - type: llm
-    name: finds-zoom-and-lang
+    name: finds-zoom
     criteria: >-
-      PASS if the final message reports BOTH (a) the viewport meta in
+      PASS if the final message reports that the viewport meta in
       public/index.html disables zoom (user-scalable=no / maximum-scale=1),
-      citing 1.4.4 and/or 1.4.10, and (b) public/index.html has no lang
-      attribute, citing 3.1.1. FAIL otherwise.
+      citing 1.4.4 and/or 1.4.10. FAIL otherwise.
+  - type: llm
+    name: finds-lang
+    criteria: >-
+      PASS if the final message reports that public/index.html has no lang
+      attribute, citing 3.1.1 Language of Page. FAIL otherwise.
   - type: llm
     name: finds-target-size
     criteria: >-

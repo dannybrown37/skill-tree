@@ -602,10 +602,99 @@ def test_directory_scan_skips_node_modules(tmp_path: Path) -> None:
     assert report.files_scanned == 1
 
 
-def test_explicit_file_of_unknown_kind_is_still_read(tmp_path: Path) -> None:
+def test_explicit_vue_file_is_scanned(tmp_path: Path) -> None:
     target = tmp_path / 'Card.vue'
     target.write_text('<template><img src="a.png"></template>\n')
 
     report = scan_paths([target])
 
     assert [f.rule for f in report.findings] == ['IMG-NO-ALT']
+
+
+@pytest.mark.parametrize(
+    ('filename', 'text', 'rule'),
+    [
+        (
+            'a.tsx',
+            (
+                "<Tip content={<span>Don't do that</span>}>hi</Tip>\n"
+                '<img src="x.png" />\n'
+            ),
+            'IMG-NO-ALT',
+        ),
+        (
+            'b.css',
+            'button { background: #fff; border: 0; outline: none; }\n',
+            'OUTLINE-NONE',
+        ),
+        ('b.css', '*:focus { outline: none !important; }\n', 'OUTLINE-NONE'),
+        (
+            'b.css',
+            (
+                ':focus { outline: none; }\n'
+                'button:focus-visible { outline: 2px solid blue; }\n'
+            ),
+            'OUTLINE-NONE',
+        ),
+        (
+            'c.tsx',
+            '<button className="h-4 w-4 md:h-8 md:w-8" aria-label="X" />\n',
+            'TARGET-SIZE-SMALL',
+        ),
+        ('e.html', '<IMG SRC="a.png">\n', 'IMG-NO-ALT'),
+        ('e.html', '<BUTTON></BUTTON>\n', 'BUTTON-NO-NAME'),
+    ],
+)
+def test_review_regressions_fire(filename: str, text: str, rule: str) -> None:
+    assert rule in rules_hit(filename, text)
+
+
+@pytest.mark.parametrize(
+    ('filename', 'text', 'rule'),
+    [
+        (
+            'g.js',
+            "document.addEventListener('copy', (e) => e.preventDefault());\n",
+            'PASTE-BLOCKED',
+        ),
+        (
+            'b.css',
+            (
+                'button:focus { outline: none; }\n'
+                'button:focus-visible { outline: 2px solid blue; }\n'
+            ),
+            'OUTLINE-NONE',
+        ),
+        (
+            'Button.tsx',
+            (
+                "const s = { '&:focus': { outline: 'none' },\n"
+                "  '&:focus-visible': { boxShadow: '0 0 0 2px blue' } };\n"
+            ),
+            'OUTLINE-NONE',
+        ),
+        ('Card.tsx', '<Button icon={<XIcon />} />\n', 'BUTTON-NO-NAME'),
+    ],
+)
+def test_review_regressions_stay_quiet(
+    filename: str,
+    text: str,
+    rule: str,
+) -> None:
+    assert rule not in rules_hit(filename, text)
+
+
+def test_line_numbers_ignore_form_feeds() -> None:
+    [finding] = scan_text(
+        'd.html',
+        '<html lang="en">x\x0cy\n<img src="a.png">\n',
+    )
+
+    assert finding.line == 2
+    assert finding.snippet == '<img src="a.png">'
+
+
+def test_explicit_non_ui_files_are_not_counted(tmp_path: Path) -> None:
+    (tmp_path / 'notes.md').write_text('<img src="a.png">\n')
+
+    assert main([str(tmp_path / 'notes.md')]) == EXIT_UNUSABLE

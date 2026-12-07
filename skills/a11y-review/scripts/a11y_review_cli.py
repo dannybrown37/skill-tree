@@ -9,7 +9,8 @@ a criterion, its level, a fix and a W3C link -- not a verdict. Whether a
 focus ring is visible, a sticky header hides focus, or a drag has a
 pointer alternative needs a browser or a reader; that's the playbook's job.
 
-Covers HTML, CSS/SCSS/Less, JSX/TSX (React), and web app manifests.
+Covers HTML, CSS/SCSS/Less, JSX/TSX (React), Vue/Svelte templates and
+web app manifests.
 Stdlib only, so it runs anywhere `python3` does.
 """
 
@@ -353,19 +354,37 @@ def _blank(match: re.Match[str]) -> str:
     return re.sub(r'[^\n]', ' ', match.group(0))
 
 
+def _string_end(text: str, i: int) -> int | None:
+    """Index just past the string opened at i, or None if it never closes.
+
+    ' and " must close on their own line: an apostrophe in JSX text
+    (`<span>Don't</span>`) is prose, not a string, and pairing it with a
+    quote pages later would swallow every tag in between.
+    """
+    quote = text[i]
+    limit = len(text) if quote == '`' else text.find('\n', i)
+    limit = len(text) if limit < 0 else limit
+    j = i + 1
+    while j < limit:
+        if text[j] == '\\':
+            j += 2
+            continue
+        if text[j] == quote:
+            return j + 1
+        j += 1
+    return None
+
+
 def _skip_balanced(text: str, i: int) -> int:
     """From an opening `{`, the index just past its matching `}`."""
     depth = 0
-    quote = ''
     while i < len(text):
         ch = text[i]
-        if quote:
-            if ch == '\\':
-                i += 1
-            elif ch == quote:
-                quote = ''
-        elif ch in '"\'`':
-            quote = ch
+        if ch in '"\'`':
+            end = _string_end(text, i)
+            if end is not None:
+                i = end
+                continue
         elif ch == '{':
             depth += 1
         elif ch == '}':
@@ -382,9 +401,10 @@ def _tag_end(text: str, i: int) -> int:
         ch = text[i]
         if ch in '"\'':
             close = text.find(ch, i + 1)
-            i = len(text) if close < 0 else close + 1
-            continue
-        if ch == '{':
+            if close >= 0:
+                i = close + 1
+                continue
+        elif ch == '{':
             i = _skip_balanced(text, i)
             continue
         if ch == '>':
@@ -567,8 +587,10 @@ UNLABELLED_INPUT_TYPES = frozenset(
     {'hidden', 'submit', 'button', 'reset', 'image'},
 )
 TARGET_TAGS = frozenset({'button', 'a', 'input', 'select', 'summary'})
+# Unprefixed classes only: they are the phone-width default, and a bigger
+# `md:h-8` must not hide a 16px `h-4` on mobile.
 TAILWIND_SIZE = _c(
-    r'(?<![\w-])(?:[\w-]+:)*(min-h|min-w|h|w|size)-(\d+(?:\.5)?)(?![\w.-])',
+    r'(?<![\w:-])(min-h|min-w|h|w|size)-(\d+(?:\.5)?)(?![\w.-])',
 )
 TAILWIND_OUTLINE_OFF = _c(r'(?<![\w-])(?:[\w-]+:)*outline-(?:none|0)(?![\w-])')
 TAILWIND_FOCUS_STYLE = _c(
@@ -630,9 +652,13 @@ def _labels(text: str, tags: list[Tag]) -> Labels:
     return Labels(targets, spans)
 
 
-def _markup_hits(text: str) -> Iterator[Hit]:
+def _markup_hits(text: str, *, html: bool) -> Iterator[Hit]:
     text = HTML_COMMENT.sub(_blank, text)
     tags = list(iter_tags(text))
+    # HTML tag names are case-insensitive; in JSX a capital means a
+    # component (<Button>), which these rules must not treat as <button>.
+    if html:
+        tags = [tag._replace(name=tag.name.lower()) for tag in tags]
     labels = _labels(text, tags)
     for tag in tags:
         for check in TAG_CHECKS:
@@ -811,7 +837,7 @@ OUTLINE_OFF = _c(
 FOCUS_REPLACEMENT = _c(
     r'(?<![\w-])(?:box-?shadow|border(?:-?\w+)?|background(?:-?color)?'
     r'|text-?decoration|outline(?:-?color)?)[\'"]?\s*:\s*'
-    r'(?![\'"]?\s*(?:none|0(?:px)?)\s*(?:[\'";,}]|$))[\'"]?[\w#.(]',
+    r'(?![\'"]?\s*(?:none|0(?:px)?)\s*(?:[\'";,}!]|$))[\'"]?[\w#.(]',
     re.I,
 )
 INTERACTIVE_SUBJECT = _c(
@@ -840,18 +866,47 @@ def _css_blocks(text: str) -> Iterator[tuple[str, str, int, int]]:
         )
 
 
+GLOBAL_SELECTORS = frozenset({'', '*', 'html', ':root'})
+FOCUS_PSEUDOS = _c(r':focus(?:-visible|-within)?|:not\([^)]*\)')
+
+
+def _selector_bases(selector: str) -> set[str]:
+    """Each comma part with focus pseudo-classes removed; '*' = global.
+
+    Tolerates CSS-in-JS keys like `'&:focus-visible':`.
+    """
+    bases = set()
+    for part in selector.split(','):
+        cleaned = part.strip().rstrip(':').strip().strip('\'"')
+        if not cleaned:
+            continue
+        base = FOCUS_PSEUDOS.sub('', cleaned).strip()
+        bases.add('*' if base in GLOBAL_SELECTORS else base)
+    return bases
+
+
 def _outline_hits(text: str) -> Iterator[Hit]:
     blocks = list(_css_blocks(text))
-    has_focus_visible = any(
-        'focus-visible' in selector and FOCUS_REPLACEMENT.search(body)
-        for selector, body, _, _ in blocks
-    )
-    if has_focus_visible:
-        return
-    for _, body, _, body_offset in blocks:
+    # A :focus-visible ring only stands in for the outlines it covers:
+    # a global one covers everything, `button:focus-visible` only buttons.
+    covered: set[str] = set()
+    for selector, body, _, _ in blocks:
+        if 'focus-visible' in selector and FOCUS_REPLACEMENT.search(body):
+            covered |= _selector_bases(selector)
+    for selector, body, _, body_offset in blocks:
         off = OUTLINE_OFF.search(body)
-        if off and not FOCUS_REPLACEMENT.search(body):
-            yield Hit('OUTLINE-NONE', body_offset + off.start())
+        if not off:
+            continue
+        # A border or background in a non-focus rule shows all the time,
+        # so it says nothing about where focus is.
+        replaced_here = 'focus' in selector.lower() and (
+            FOCUS_REPLACEMENT.search(body)
+        )
+        if replaced_here or '*' in covered:
+            continue
+        if _selector_bases(selector) & covered:
+            continue
+        yield Hit('OUTLINE-NONE', body_offset + off.start())
 
 
 def _px(amount: str, unit: str) -> float:
@@ -913,7 +968,7 @@ JS_MAX_SCALE = _c(r'\bmaximumScale\s*:\s*(\d*\.?\d+)')
 JS_USER_SCALABLE = _c(r'\buserScalable\s*:\s*false\b')
 ORIENTATION_LOCK_CALL = _c(r'\bscreen\.orientation\.lock\s*\(')
 PASTE_LISTENER = _c(
-    r'addEventListener\(\s*[\'"](?:paste|copy)[\'"][^;]{0,200}?'
+    r'addEventListener\(\s*[\'"]paste[\'"][^;]{0,200}?'
     r'preventDefault',
     re.DOTALL,
 )
@@ -949,7 +1004,7 @@ def _manifest_hits(text: str) -> Iterator[Hit]:
 def _hits(path: str, text: str) -> Iterator[Hit]:
     kinds = file_kinds(Path(path))
     if 'markup' in kinds:
-        yield from _markup_hits(text)
+        yield from _markup_hits(text, html='html' in kinds)
     if kinds & {'markup', 'script', 'css'}:
         yield from _outline_hits(CSS_COMMENT.sub(_blank, text))
     if 'script' in kinds:
@@ -969,7 +1024,7 @@ def _hits(path: str, text: str) -> Iterator[Hit]:
 def scan_text(path: str, text: str) -> list[Finding]:
     """Findings for one file's text; the path decides which rules run."""
     line_starts = [0, *(m.end() for m in re.finditer('\n', text))]
-    lines = text.splitlines()
+    lines = text.split('\n')
     findings: dict[tuple[str, int], Finding] = {}
     for hit in _hits(path, text):
         line = bisect.bisect_right(line_starts, hit.offset)
@@ -1045,7 +1100,9 @@ def scan_paths(paths: Sequence[Path]) -> Report:
         files = _walk(target) if target.is_dir() else iter([target])
         for path in files:
             resolved = path.resolve()
-            if resolved in seen:
+            # A diff piped through xargs names .md and .py files too; they
+            # must not count as scanned, or a UI-free diff exits 0.
+            if resolved in seen or not file_kinds(path):
                 continue
             seen.add(resolved)
             text = _read(path)
@@ -1179,8 +1236,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(as_json(report) if args.as_json else render(report), end='')
     if report.files_scanned == 0:
         print(
-            'a11y-review: nothing scannable (no HTML, CSS, JSX/TSX or '
-            'manifest files) under the given paths',
+            'a11y-review: nothing scannable (no HTML, CSS, JS/TS/JSX/TSX, '
+            'Vue, Svelte or manifest files) under the given paths',
             file=sys.stderr,
         )
         return EXIT_UNUSABLE

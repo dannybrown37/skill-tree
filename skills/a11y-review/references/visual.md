@@ -29,8 +29,7 @@ rest for a browser check.
 borders, checkbox outlines, toggle tracks, focus rings) and for the parts of graphics needed
 to understand them (chart lines, icon-only buttons). The Understanding page's examples: a
 `#767676` input border on white passes, and a yellow focus outline on white fails. Inactive
-controls and unstyled native controls are exempt. For chart colors, see the `dataviz` skill
-if installed.
+controls and unstyled native controls are exempt.
 
 ## 1.4.1 Use of Color — A
 
