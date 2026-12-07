@@ -43,6 +43,9 @@ skill-tree owasp-review . --json                   # same findings, machine-read
 skill-tree owasp-review cdk.out/                   # synthesized CDK templates (skipped by default)
 ```
 
+**Claude:** on a whole repo, delegate the run to the `checker-summarizer` subagent and ask it
+to keep each hit's rule, file:line and category. **No subagents:** run it yourself.
+
 If `skill-tree` isn't on `PATH`:
 `"${CLAUDE_PLUGIN_ROOT:-${SKILL_TREE_DIR:-$HOME/projects/skill-tree}}/skills/owasp-review/scripts/owasp-review"`.
 

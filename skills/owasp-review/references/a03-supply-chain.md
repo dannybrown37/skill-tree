@@ -53,6 +53,23 @@ fastapi==0.115.0
 "dependencies": { "lodash": "^4.17.21" }
 ```
 
+In code, the shape is fetching or installing a dependency at runtime, outside the lockfile:
+
+```python
+# bad: installs whatever the index serves today, at runtime
+subprocess.run([sys.executable, '-m', 'pip', 'install', 'pdfkit'], check=True)
+
+# good: declared in pyproject.toml, locked in uv.lock, installed by `uv sync --locked`
+import pdfkit
+```
+
+```ts
+// bad: code loaded from a CDN at runtime, unpinned and unverified
+const { marked } = await import("https://cdn.jsdelivr.net/npm/marked/+esm");
+// good: a locked dependency, bundled at build time
+import { marked } from "marked";
+```
+
 ```yaml
 # bad
 - uses: some-org/deploy-action@main

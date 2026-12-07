@@ -22,7 +22,7 @@ import sys
 import tomllib
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -549,8 +549,17 @@ DYNAMO_EXPRESSION = (
     r'(?:Filter|KeyCondition|Update|Condition|Projection)Expression'
 )
 
-# (rule, kinds, pattern, unless-pattern on the same line)
-LINE_RULES: tuple[
+
+class LineRule(NamedTuple):
+    """A rule decided by one line (or one line joined to the next)."""
+
+    rule: str
+    kinds: frozenset[str]
+    pattern: re.Pattern[str]
+    unless: re.Pattern[str] | None
+
+
+LINE_RULE_SPECS: tuple[
     tuple[str, frozenset[str], re.Pattern[str], re.Pattern[str] | None],
     ...,
 ] = (
@@ -924,6 +933,7 @@ LINE_RULES: tuple[
         _c(r'\bintegrity\s*='),
     ),
 )
+LINE_RULES = tuple(LineRule(*spec) for spec in LINE_RULE_SPECS)
 
 WEAK_RANDOM_CALL = _c(
     r'\brandom\.(?:random|randint|randrange|choice|choices|getrandbits|'
@@ -1087,17 +1097,18 @@ def _line_rule_hits(
     `catch (e) {`) is also tried joined to the next line, and reported at
     the opening line -- but only when neither line matches on its own.
     """
-    for rule_id, rule_kinds, pattern, unless in LINE_RULES:
-        if not kinds & rule_kinds:
+    for line_rule in LINE_RULES:
+        if not kinds & line_rule.kinds:
             continue
+        pattern, unless = line_rule.pattern, line_rule.unless
         for index, line in enumerate(lines):
             if _matches(pattern, unless, line):
-                yield rule_id, index
+                yield line_rule.rule, index
                 continue
-            following = lines[index + 1] if index + 1 < len(lines) else ''
+            following = _next_line(lines, index)
             if (
                 following
-                and line.rstrip().endswith(('(', '{', ':'))
+                and _opens_block(line)
                 and not _matches(pattern, unless, following)
                 and _matches(
                     pattern,
@@ -1105,7 +1116,15 @@ def _line_rule_hits(
                     f'{line.rstrip()} {following.strip()}',
                 )
             ):
-                yield rule_id, index
+                yield line_rule.rule, index
+
+
+def _next_line(lines: list[str], index: int) -> str:
+    return lines[index + 1] if index + 1 < len(lines) else ''
+
+
+def _opens_block(line: str) -> bool:
+    return line.rstrip().endswith(('(', '{', ':'))
 
 
 def _weak_random_hits(lines: list[str]) -> Iterator[tuple[str, int]]:
@@ -1456,9 +1475,8 @@ def scan_text(path: str, text: str) -> list[Finding]:
     findings: dict[tuple[str, int], Finding] = {}
     for rule_id, index in hits:
         line = lines[index] if index < len(lines) else ''
-        following = lines[index + 1] if index + 1 < len(lines) else ''
         if SUPPRESS in line or (
-            line.rstrip().endswith(('(', '{', ':')) and SUPPRESS in following
+            _opens_block(line) and SUPPRESS in _next_line(lines, index)
         ):
             continue
         finding = _finding(rule_id, path, index + 1, line)

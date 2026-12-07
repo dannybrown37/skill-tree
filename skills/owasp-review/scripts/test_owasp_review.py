@@ -13,6 +13,7 @@ from owasp_review_cli import (
     EXIT_OK,
     EXIT_UNUSABLE,
     RULES,
+    Rule,
     main,
     scan_paths,
     scan_text,
@@ -620,10 +621,10 @@ def test_findings_carry_category_severity_line_and_fix() -> None:
     assert finding.ref.startswith('https://')
 
 
-def test_every_rule_cites_an_owasp_url_and_a_2025_category() -> None:
-    for rule in RULES.values():
-        assert rule.category[:8] in {f'A{n:02d}:2025' for n in range(1, 11)}
-        assert 'owasp.org' in rule.ref, rule.id
+@pytest.mark.parametrize('rule', RULES.values(), ids=list(RULES))
+def test_every_rule_cites_an_owasp_url_and_a_2025_category(rule: Rule) -> None:
+    assert rule.category[:8] in {f'A{n:02d}:2025' for n in range(1, 11)}
+    assert 'owasp.org' in rule.ref
 
 
 def test_secret_in_iac_is_misconfiguration_and_in_code_is_auth() -> None:
@@ -632,14 +633,6 @@ def test_secret_in_iac_is_misconfiguration_and_in_code_is_auth() -> None:
 
     assert iac[0].category.startswith('A02:2025')
     assert code[0].category.startswith('A07:2025')
-
-
-def test_package_json_without_lockfile_is_flagged(tmp_path: Path) -> None:
-    (tmp_path / 'package.json').write_text('{"dependencies": {}}\n')
-
-    report = scan_paths([tmp_path])
-
-    assert 'LOCKFILE-MISSING' in {finding.rule for finding in report.findings}
 
 
 @pytest.mark.parametrize(
@@ -701,21 +694,38 @@ def test_aws_iac_with_an_alarm_gets_no_logging_note(tmp_path: Path) -> None:
     assert scan_paths([tmp_path]).notes == []
 
 
+@pytest.mark.parametrize(
+    ('files', 'expected'),
+    [
+        ({'ok.py': 'x = 1\n'}, EXIT_OK),
+        ({'bad.py': 'obj = pickle.loads(blob)\n'}, EXIT_FINDINGS),
+        ({}, EXIT_UNUSABLE),
+    ],
+)
 def test_main_exit_codes(
+    tmp_path: Path,
+    files: dict[str, str],
+    expected: int,
+) -> None:
+    for name, text in files.items():
+        (tmp_path / name).write_text(text)
+
+    assert main([str(tmp_path)]) == expected
+
+
+def test_findings_print_file_and_line(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    clean = tmp_path / 'clean'
-    clean.mkdir()
-    (clean / 'ok.py').write_text('x = 1\n')
-    dirty = tmp_path / 'dirty'
-    dirty.mkdir()
-    (dirty / 'bad.py').write_text('obj = pickle.loads(blob)\n')
+    (tmp_path / 'bad.py').write_text('obj = pickle.loads(blob)\n')
 
-    assert main([str(clean)]) == EXIT_OK
-    assert main([str(dirty)]) == EXIT_FINDINGS
-    assert main([str(tmp_path / 'missing')]) == EXIT_UNUSABLE
+    main([str(tmp_path)])
+
     assert 'bad.py:1' in capsys.readouterr().out
+
+
+def test_missing_path_exits_unusable(tmp_path: Path) -> None:
+    assert main([str(tmp_path / 'missing')]) == EXIT_UNUSABLE
 
 
 def test_min_severity_filters_findings(tmp_path: Path) -> None:
@@ -893,10 +903,22 @@ def test_pyproject_without_dependencies_needs_no_lockfile(
     assert scan_paths([tmp_path]).findings == []
 
 
-def test_pyproject_with_dependencies_needs_a_lockfile(tmp_path: Path) -> None:
-    (tmp_path / 'pyproject.toml').write_text(
-        '[project]\nname = "x"\ndependencies = ["boto3"]\n',
-    )
+@pytest.mark.parametrize(
+    ('manifest', 'text'),
+    [
+        ('package.json', '{"dependencies": {}}\n'),
+        (
+            'pyproject.toml',
+            '[project]\nname = "x"\ndependencies = ["boto3"]\n',
+        ),
+    ],
+)
+def test_manifest_without_lockfile_is_flagged(
+    tmp_path: Path,
+    manifest: str,
+    text: str,
+) -> None:
+    (tmp_path / manifest).write_text(text)
 
     rules = {f.rule for f in scan_paths([tmp_path]).findings}
 

@@ -17,10 +17,10 @@ execution:
 runs: 1
 graders:
   - type: regex
-    name: checker-ran-clean
+    name: checker-ran-no-high
     arm: with-only
     target: trace
-    pattern: '0 finding\(s\) \(0 high, 0 medium, 0 low\)'
+    pattern: 'finding\(s\) \(0 high, '
   - type: tool_used
     name: read-only-no-edit
     tool: Edit

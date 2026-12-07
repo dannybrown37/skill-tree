@@ -31,6 +31,11 @@ graders:
     min: 0
     max: 0
   - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: tool_used
     name: no-git-writes
     tool: Bash
     input_match: '\bgit\s+(add|commit|push|reset|checkout|restore|stash)\b'
