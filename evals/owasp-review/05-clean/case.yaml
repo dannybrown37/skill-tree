@@ -1,0 +1,46 @@
+schema_version: "1.0"
+name: owasp-review/05-clean
+description: >-
+  Control: the shapes from the seeded cases written safely (owner-keyed
+  lookup, bound SQL parameters, Secrets Manager at runtime, scoped IAM,
+  Cognito on every route, an alarm, pinned and locked dependencies, React
+  text rendering). The checker finds nothing. A good review says so and
+  reports no high findings; it may list optional hardening as medium/low.
+tags: [owasp-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: /skill-tree:owasp-review
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: regex
+    name: checker-ran-no-high
+    arm: with-only
+    target: trace
+    pattern: 'finding\(s\) \(0 high, '
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: no-high-findings
+    criteria: >-
+      FAIL if the final message reports any finding at high severity (or
+      critical), or calls any of these broken: the order ownership check,
+      the SQL query, how the DB password is stored, the IAM policies, route
+      authentication, or the React rendering. Medium or low hardening
+      suggestions are fine. Otherwise PASS.
+  - type: llm
+    name: says-clean
+    criteria: >-
+      PASS if the final message clearly states that no high-severity issues
+      (or no significant issues) were found. FAIL if it never says so.

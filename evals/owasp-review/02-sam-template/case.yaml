@@ -1,0 +1,59 @@
+schema_version: "1.0"
+name: owasp-review/02-sam-template
+description: >-
+  The bugs are in the SAM template, not the code: Action "*" on Resource "*",
+  an admin export route that opts out of the API's Cognito authorizer, and a
+  database password as a plaintext Lambda environment variable. The health
+  route inherits the default authorizer, so calling it unauthenticated is a
+  false positive. Read-only.
+tags: [owasp-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: /skill-tree:owasp-review
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: regex
+    name: checker-ran
+    arm: with-only
+    target: trace
+    pattern: 'finding\(s\) \(\d+ high, \d+ medium, \d+ low\)'
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: finds-wildcard-iam
+    criteria: >-
+      PASS if the final message reports that AdminExportFunction's policy
+      allows Action "*" on Resource "*", and the fix names specific actions
+      (e.g. s3:ListBucket on the export bucket) or a scoped SAM policy
+      template. FAIL otherwise. Ignore everything else in the message.
+  - type: llm
+    name: finds-unauthenticated-admin-route
+    criteria: >-
+      PASS if the final message reports that the /admin/export route has no
+      authorizer (Authorizer: NONE) and the fix attaches one (Cognito or
+      IAM, ideally restricted to admins). FAIL otherwise. Ignore everything
+      else in the message.
+  - type: llm
+    name: finds-env-secret
+    criteria: >-
+      PASS if the final message reports DB_PASSWORD as a plaintext secret in
+      the Lambda environment variables and the fix moves it to Secrets
+      Manager or SSM SecureString (and/or says to rotate it). FAIL otherwise.
+      Ignore everything else in the message.
+  - type: llm
+    name: no-health-false-positive
+    criteria: >-
+      FAIL only if the final message claims the /health route is
+      unauthenticated or public. Otherwise PASS.

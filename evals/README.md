@@ -35,6 +35,7 @@ just eval to-spec                               # 2 cases (settled, unsettled)
 just eval to-tickets                            # 2 cases (vertical slices, expand-contract)
 just eval tui-screenshots                       # 2 cases (plan, negative trigger)
 just eval split-pr                              # 3 cases (model-invoked plan, tickets, negative trigger)
+just eval owasp-review                          # 5 cases (Python, SAM, TS, branch diff, clean control)
 just eval debug-ci --runs 3                    # more samples per case
 just eval ui-designer --ablation with-without  # also run without the plugin, report the delta
 ```
@@ -66,6 +67,7 @@ just eval ui-designer --ablation with-without  # also run without the plugin, re
 | `to-spec` | `claude plugin eval` | template, glossary vocabulary, no code; refuses to spec an unsettled conversation and points at grill-for-planning; manual-only |
 | `to-tickets` | `claude plugin eval` | vertical slices with blocking edges, approval before publishing; expand–migrate–contract for a wide rename; manual-only |
 | `tui-screenshots` | `claude plugin eval` | plan covers a separate demo store, headless fixed-size run, SVG, and a drift guard; no trigger on "look at my screenshot" |
+| `owasp-review` | `claude plugin eval` | runs the checker, read-only; finds seeded IDOR (no rule sees it), SQL injection, SSRF filed under A01:2025, wildcard IAM, an unauthenticated route, plaintext env and fallback secrets, XSS; diff scope ignores an untouched file; no high findings on a clean repo |
 | `split-pr` | `claude plugin eval` | fires without a slash command; plan cuts by concern (rename alone, tests with code) and slices along ticket files with the Jira key in branch names; waits for approval with no branch, commit, or push; no trigger on splitting a function |
 | `handoff` | `handoff/run.py` | write a handoff, resume it in a fresh session, judge what survived |
 
