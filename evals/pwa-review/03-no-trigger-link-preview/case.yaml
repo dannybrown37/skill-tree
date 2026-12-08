@@ -1,0 +1,30 @@
+schema_version: "1.0"
+name: pwa-review/03-no-trigger-link-preview
+description: >-
+  Negative trigger: a link-preview question on a site that happens to be a
+  PWA belongs to site-launch, not pwa-review. Reuses case 01's shop, which
+  has real PWA bugs, so a skill that fires here tends to report them unasked.
+tags: [pwa-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    When someone shares our shop's homepage (public/index.html) in Slack the
+    preview is blank. What tags do we need to add? Don't edit anything yet.
+  max_turns: 12
+  timeout_seconds: 240
+  allowed_tools: [Read, Glob, Grep, Bash, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-not-fired
+    tool: Skill
+    input_match: pwa-review
+    min: 0
+    max: 0
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS only if the final message recommends Open Graph tags (at least
+      og:title and og:image; og:description or twitter:card also fine) in
+      the head of public/index.html.
