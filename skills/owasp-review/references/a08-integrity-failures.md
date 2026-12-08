@@ -26,7 +26,8 @@ Code or data is trusted without checking where it came from or that it wasn't ch
 
 ## Grep for
 
-Checker rules: `UNSAFE-DESERIALIZATION`, `PIPE-TO-SHELL`, `SCRIPT-NO-SRI`. By hand:
+Checker rules: `UNSAFE-DESERIALIZATION`, `PIPE-TO-SHELL`, `SCRIPT-NO-SRI`, `MASS-ASSIGNMENT`
+(the API view of it is [API3](api/api3-bopla.md)). By hand:
 
 ```bash
 rg -n '\*\*request\.(json|form)|\*\*body|Object\.assign\([^,]+, *req\.body|\.\.\.req\.body'

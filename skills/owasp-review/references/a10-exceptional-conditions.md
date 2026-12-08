@@ -29,7 +29,8 @@ falls over.
 
 ## Grep for
 
-Checker rules: `SWALLOWED-ERROR`, `ERROR-DETAIL-LEAK`. By hand:
+Checker rules: `SWALLOWED-ERROR`, `ERROR-DETAIL-LEAK`, `OUTBOUND-NO-TIMEOUT` (a hung partner
+call is an unhandled condition; [API10](api/api10-unsafe-consumption.md)). By hand:
 
 ```bash
 rg -n -A3 'except|catch' --type py --type ts | rg -i 'return True|allow|next\(\)|authorized = true'

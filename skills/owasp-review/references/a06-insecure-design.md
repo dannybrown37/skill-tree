@@ -31,7 +31,8 @@ patch.
 
 ## Grep for
 
-Checker rule: `ENCRYPTION-DISABLED`. By hand:
+Checker rule: `ENCRYPTION-DISABLED`, plus a repo-level NOTE when an API Gateway API has no
+throttling, usage plan or WAF rate rule ([API4](api/api4-resource-consumption.md)). By hand:
 
 ```bash
 rg -n 'price|amount|discount|quantity|role|is_admin|plan' --type py --type ts | rg -i 'body|json|req\.'

@@ -589,8 +589,9 @@ def test_user_input_reaching_a_sink(
             (
                 'def handler(event, context):\n'
                 '    user_id = event["pathParameters"]["id"]\n'
-                '    return requests.get(f"{API_BASE}/users/{user_id}").json()'
-                '\n'
+                '    return requests.get(\n'
+                '        f"{API_BASE}/users/{user_id}", timeout=5\n'
+                '    ).json()\n'
             ),
         ),
         (
@@ -943,5 +944,322 @@ def test_unpinned_dependency_line_is_found_inside_its_section() -> None:
 def test_logging_note_is_only_for_directory_scans(tmp_path: Path) -> None:
     template = tmp_path / 'template.yaml'
     template.write_text('Resources:\n  T:\n    Type: AWS::SQS::Queue\n')
+
+    assert scan_paths([template]).notes == []
+
+
+# OWASP API Security Top 10 (2023).
+
+
+@pytest.mark.parametrize(
+    ('filename', 'text', 'rule'),
+    [
+        ('routes.py', 'user = User(**request.json)\n', 'MASS-ASSIGNMENT'),
+        (
+            'routes.py',
+            'user = User(**request.get_json())\n',
+            'MASS-ASSIGNMENT',
+        ),
+        (
+            'main.py',
+            'item = Item(**(await request.json()))\n',
+            'MASS-ASSIGNMENT',
+        ),
+        (
+            'handler.py',
+            'table.put_item(Item={**json.loads(event["body"]), "pk": pk})\n',
+            'MASS-ASSIGNMENT',
+        ),
+        (
+            'main.py',
+            'user.__dict__.update(request.json)\n',
+            'MASS-ASSIGNMENT',
+        ),
+        (
+            'app.ts',
+            'await db.insert(users).values(await c.req.json());\n',
+            'MASS-ASSIGNMENT',
+        ),
+        (
+            'client.py',
+            'r = requests.get(PARTNER_URL, timeout=None)\n',
+            'OUTBOUND-NO-TIMEOUT',
+        ),
+        (
+            'client.py',
+            'with request.urlopen(url) as resp:\n',
+            'OUTBOUND-NO-TIMEOUT',
+        ),
+        (
+            'client.ts',
+            'const BASE = "http://api.test-partner.com/v1";\n',
+            'HTTP-PLAINTEXT-URL',
+        ),
+        (
+            'client.py',
+            'BILLING = "http://billing.local.corp.com/v1"\n',
+            'HTTP-PLAINTEXT-URL',
+        ),
+        (
+            'client.py',
+            'API = "http://localhost.evil.com/v1"\n',
+            'HTTP-PLAINTEXT-URL',
+        ),
+        ('server.ts', 'Object.assign(user, req.body);\n', 'MASS-ASSIGNMENT'),
+        (
+            'server.ts',
+            'const next = { ...account, ...req.body };\n',
+            'MASS-ASSIGNMENT',
+        ),
+        (
+            'server.ts',
+            'await prisma.user.update({ where: { id }, data: req.body });\n',
+            'MASS-ASSIGNMENT',
+        ),
+        (
+            'server.ts',
+            'await User.findByIdAndUpdate(id, req.body);\n',
+            'MASS-ASSIGNMENT',
+        ),
+        (
+            'app.ts',
+            'const row = { ...(await c.req.json()), ownerId };\n',
+            'MASS-ASSIGNMENT',
+        ),
+        (
+            'client.py',
+            'r = requests.get(PARTNER_URL)\n',
+            'OUTBOUND-NO-TIMEOUT',
+        ),
+        (
+            'client.py',
+            'r = requests.post(\n    PARTNER_URL,\n    json=body,\n)\n',
+            'OUTBOUND-NO-TIMEOUT',
+        ),
+        (
+            'client.py',
+            'with urllib.request.urlopen(req) as resp:\n',
+            'OUTBOUND-NO-TIMEOUT',
+        ),
+        (
+            'client.py',
+            'r = requests.get("http://geo.partner.com/v1", timeout=5)\n',
+            'HTTP-PLAINTEXT-URL',
+        ),
+        (
+            'client.ts',
+            'const BASE_URL = "http://api.partner.com/v2";\n',
+            'HTTP-PLAINTEXT-URL',
+        ),
+        (
+            'main.py',
+            'SMS_GATEWAY = "http://sms.partner.com/v1/send"\n',
+            'HTTP-PLAINTEXT-URL',
+        ),
+        (
+            'client.ts',
+            'const r = await fetch(`http://api.partner.com/x/${id}`);\n',
+            'HTTP-PLAINTEXT-URL',
+        ),
+        (
+            '.env',
+            'PARTNER_API_URL=http://api.partner.com\n',
+            'HTTP-PLAINTEXT-URL',
+        ),
+    ],
+)
+def test_api_rule_fires(filename: str, text: str, rule: str) -> None:
+    assert rule in rules_hit(filename, text)
+
+
+@pytest.mark.parametrize(
+    ('filename', 'text'),
+    [
+        ('routes.py', 'user = User(**payload.model_dump(include=FIELDS))\n'),
+        ('routes.py', 'user = User(name=request.json["name"])\n'),
+        ('server.ts', 'const { name, bio } = req.body;\n'),
+        ('server.ts', 'await prisma.user.update({ data: { name } });\n'),
+        ('server.ts', 'Object.assign(target, defaults);\n'),
+        ('client.py', 'r = requests.get(PARTNER_URL, timeout=(3, 10))\n'),
+        (
+            'client.py',
+            'r = requests.post(\n    PARTNER_URL,\n    timeout=10,\n)\n',
+        ),
+        ('client.py', 'r = requests.get(URL, **HTTP_DEFAULTS)\n'),
+        ('client.py', 'r = httpx.get(PARTNER_URL)\n'),
+        ('client.py', 'urlopen(req, timeout=5)\n'),
+        ('scan.py', "if 'urlopen(' in line and len(args) >= 3:\n"),
+        ('client.ts', 'const BASE_URL = "http://localhost:3000";\n'),
+        (
+            'client.py',
+            'r = requests.get("http://127.0.0.1:8080/health", timeout=1)\n',
+        ),
+        ('Icon.tsx', '<svg xmlns="http://www.w3.org/2000/svg" />\n'),
+        ('client.ts', 'const BASE_URL = "https://api.partner.com";\n'),
+        ('docs.py', '"""See http://example.com for details."""\n'),
+        ('links.py', 'homepage = "http://legacy.partner.com"\n'),
+        ('main.py', 'user.__dict__.update(payload.model_dump())\n'),
+        ('conf.py', 'self.__dict__.update(defaults)\n'),
+        ('server.ts', 'res.set(req.body, 1);\n'),
+        ('client.py', 'r = self.requests.get(url)\n'),
+        ('svg.ts', 'const SVG_NS = "http://www.w3.org/2000/svg";\n'),
+        (
+            'soap.py',
+            'NAMESPACE = "http://schemas.xmlsoap.org/soap/envelope/"\n',
+        ),
+        ('client.ts', 'const BASE_URL = "http://api.internal.test:8080";\n'),
+    ],
+)
+def test_api_safe_shapes_are_not_flagged(filename: str, text: str) -> None:
+    assert rules_hit(filename, text) == set()
+
+
+API_IDS = {f'API{n}:2023' for n in range(1, 11)}
+
+
+@pytest.mark.parametrize('rule', RULES.values(), ids=list(RULES))
+def test_api_tag_is_empty_or_a_2023_risk(rule: Rule) -> None:
+    assert rule.api == '' or rule.api.split(' ', 1)[0] in API_IDS
+
+
+@pytest.mark.parametrize(
+    ('rule', 'api'),
+    [
+        ('SSRF-USER-URL', 'API7:2023'),
+        ('MASS-ASSIGNMENT', 'API3:2023'),
+        ('APIGW-NO-AUTH', 'API2:2023'),
+        ('JWT-NO-VERIFY', 'API2:2023'),
+        ('CORS-WILDCARD', 'API8:2023'),
+        ('ERROR-DETAIL-LEAK', 'API8:2023'),
+        ('OUTBOUND-NO-TIMEOUT', 'API10:2023'),
+        ('HTTP-PLAINTEXT-URL', 'API10:2023'),
+        ('SQL-INTERPOLATION', ''),
+        ('XSS-SINK', ''),
+    ],
+)
+def test_rules_map_to_their_api_risk(rule: str, api: str) -> None:
+    assert RULES[rule].api.split(' ', 1)[0] == api
+
+
+def test_findings_carry_the_api_risk() -> None:
+    (finding,) = scan_text('routes.py', 'u = User(**request.json)\n')
+
+    assert finding.category.startswith('A08:2025')
+    assert finding.api.startswith('API3:2023')
+
+
+def test_api_flag_groups_by_api_risk(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / 'app.py').write_text(
+        'u = User(**request.json)\n'
+        'cur.execute(f"SELECT * FROM t WHERE id = {uid}")\n',
+    )
+
+    assert main([str(tmp_path), '--api']) == EXIT_FINDINGS
+    out = capsys.readouterr().out
+
+    assert 'API3:2023 Broken Object Property Level Authorization' in out
+    assert 'owasp.org/API-Security/editions/2023/en/0xa3-' in out
+    assert out.index('API3:2023') < out.index('Not in the API Top 10')
+    assert out.index('Not in the API Top 10') < out.index('SQL-INTERPOLATION')
+
+
+def test_json_output_carries_the_api_risk(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / 'app.py').write_text('u = User(**request.json)\n')
+
+    main([str(tmp_path), '--json'])
+    (finding,) = json.loads(capsys.readouterr().out)['findings']
+
+    assert finding['api'].startswith('API3:2023')
+
+
+AWS_API_TEMPLATE = (
+    'Resources:\n'
+    '  Api:\n'
+    '    Type: AWS::Serverless::Api\n'
+    '  Errors:\n'
+    '    Type: AWS::CloudWatch::Alarm\n'
+)
+
+
+@pytest.mark.parametrize(
+    'template',
+    [
+        AWS_API_TEMPLATE,
+        (
+            'resource "aws_apigatewayv2_api" "http" {}\n'
+            'resource "aws_cloudwatch_metric_alarm" "e" {}\n'
+        ),
+        (
+            'const api = new apigw.LambdaRestApi(this, "Api", { handler });\n'
+            'new cloudwatch.Alarm(this, "E", {});\n'
+        ),
+        (
+            'Resources:\n'
+            '  Fn:\n'
+            '    Type: AWS::Serverless::Function\n'
+            '    Properties:\n'
+            '      Events:\n'
+            '        Get:\n'
+            '          Type: Api\n'
+            '  Errors:\n'
+            '    Type: AWS::CloudWatch::Alarm\n'
+        ),
+        (
+            'api = apigw.LambdaRestApi(self, "Api", handler=fn)\n'
+            'cloudwatch.Alarm(self, "E", metric=m)\n'
+        ),
+    ],
+)
+def test_aws_api_without_throttling_gets_a_rate_limit_note(
+    tmp_path: Path,
+    template: str,
+) -> None:
+    (tmp_path / 'stack.ts').write_text(template)
+
+    notes = scan_paths([tmp_path]).notes
+
+    assert len(notes) == 1
+    assert 'API4:2023' in notes[0]
+
+
+@pytest.mark.parametrize(
+    'throttling',
+    [
+        '      ThrottlingRateLimit: 50\n',
+        '  Plan:\n    Type: AWS::ApiGateway::UsagePlan\n',
+        '  Waf:\n    Type: AWS::WAFv2::WebACL\n',
+    ],
+)
+def test_aws_api_with_throttling_gets_no_rate_limit_note(
+    tmp_path: Path,
+    throttling: str,
+) -> None:
+    (tmp_path / 'template.yaml').write_text(AWS_API_TEMPLATE + throttling)
+
+    assert scan_paths([tmp_path]).notes == []
+
+
+def test_throttling_exception_handling_is_not_throttling_config(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / 'template.yaml').write_text(AWS_API_TEMPLATE)
+    (tmp_path / 'retry.ts').write_text(
+        'if (e.name === "ThrottlingException") retry();\n',
+    )
+
+    notes = scan_paths([tmp_path]).notes
+
+    assert any('API4:2023' in note for note in notes)
+
+
+def test_rate_limit_note_is_only_for_directory_scans(tmp_path: Path) -> None:
+    template = tmp_path / 'template.yaml'
+    template.write_text(AWS_API_TEMPLATE)
 
     assert scan_paths([template]).notes == []

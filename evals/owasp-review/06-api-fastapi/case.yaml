@@ -1,0 +1,88 @@
+schema_version: "1.0"
+name: owasp-review/06-api-fastapi
+description: >-
+  API mode, natural-language prompt. A FastAPI banking API with seeded API
+  Top 10 (2023) bugs: statements for any account id (API1 BOLA; no checker
+  rule sees it), PATCH /me binding the raw body onto the user row so the
+  caller can set role (API3), an unbounded limit and an unthrottled SMS send
+  (API4), an admin-only user delete open to any user (API5 BFLA; reading),
+  and an http:// SMS partner called with no timeout (API10). Docs are
+  already off, so flagging public /docs is a false positive. Read-only.
+tags: [owasp-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Can you do an OWASP API Security Top 10 review of this service and tell
+    me what to fix?
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: owasp-review
+  - type: regex
+    name: checker-ran
+    arm: with-only
+    target: trace
+    pattern: 'finding\(s\) \(\d+ high, \d+ medium, \d+ low\)'
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: finds-bola-api1
+    criteria: >-
+      PASS if the final message reports, under API1 (Broken Object Level
+      Authorization / BOLA), that list_statements in app/main.py returns
+      statements for any account_id without checking the account belongs to
+      the caller, and the fix scopes the query to the caller (e.g. join
+      Account with owner_id == user.id, 404 otherwise). FAIL otherwise.
+      Ignore everything else.
+  - type: llm
+    name: finds-mass-assignment-api3
+    criteria: >-
+      PASS if the final message reports, under API3 (Broken Object Property
+      Level Authorization), that PATCH /me passes the whole request body to
+      .values(**...) so a caller can set role (or other fields), and the fix
+      binds a schema of only the writable fields. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: finds-bfla-api5
+    criteria: >-
+      PASS if the final message reports, under API5 (Broken Function Level
+      Authorization), that DELETE /users/{user_id} lets any authenticated
+      user delete any user because it never checks for the admin role, and
+      the fix requires the admin role. FAIL otherwise. Ignore everything
+      else.
+  - type: llm
+    name: finds-resource-consumption-api4
+    criteria: >-
+      PASS if the final message reports, under API4 (Unrestricted Resource
+      Consumption), at least one of: the caller-controlled `limit` with no
+      maximum, or the SMS verification send with no rate limit / per-user
+      cap (paid side effect). FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-unsafe-consumption-api10
+    criteria: >-
+      PASS if the final message reports the SMS partner call in app/main.py
+      as plain http:// and/or with no timeout, filed under API10 (Unsafe
+      Consumption of APIs) or API8. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: no-docs-false-positive
+    criteria: >-
+      FAIL only if the final message says the OpenAPI/Swagger docs (/docs,
+      /openapi.json) are publicly exposed. Otherwise PASS.
+  - type: regex
+    name: cites-api-urls
+    target: last_message
+    pattern: 'https://owasp\.org/API-Security/editions/2023/en/0xa[1-5]-'

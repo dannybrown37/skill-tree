@@ -27,7 +27,8 @@ tokens, unverified JWTs, plaintext in transit.
 
 ## Grep for
 
-Checker rules: `WEAK-HASH`, `WEAK-CIPHER`, `WEAK-RANDOM`, `JWT-NO-VERIFY`. By hand:
+Checker rules: `WEAK-HASH`, `WEAK-CIPHER`, `WEAK-RANDOM`, `JWT-NO-VERIFY`,
+`HTTP-PLAINTEXT-URL` (outbound `http://` API endpoints, CWE-319). By hand:
 
 ```bash
 rg -n 'bcrypt|argon2|scrypt|pbkdf2|hashpw|sha256\(.*pass' -i
