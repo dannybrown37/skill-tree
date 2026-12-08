@@ -58,6 +58,32 @@ CATEGORY_URLS = {
     A10: f'{TOP10}A10_2025-Mishandling_of_Exceptional_Conditions/',
 }
 
+API_TOP10 = 'https://owasp.org/API-Security/editions/2023/en/'
+API1 = 'API1:2023 Broken Object Level Authorization'
+API2 = 'API2:2023 Broken Authentication'
+API3 = 'API3:2023 Broken Object Property Level Authorization'
+API4 = 'API4:2023 Unrestricted Resource Consumption'
+API5 = 'API5:2023 Broken Function Level Authorization'
+API6 = 'API6:2023 Unrestricted Access to Sensitive Business Flows'
+API7 = 'API7:2023 Server Side Request Forgery'
+API8 = 'API8:2023 Security Misconfiguration'
+API9 = 'API9:2023 Improper Inventory Management'
+API10 = 'API10:2023 Unsafe Consumption of APIs'
+
+API_URLS = {
+    API1: f'{API_TOP10}0xa1-broken-object-level-authorization/',
+    API2: f'{API_TOP10}0xa2-broken-authentication/',
+    API3: f'{API_TOP10}0xa3-broken-object-property-level-authorization/',
+    API4: f'{API_TOP10}0xa4-unrestricted-resource-consumption/',
+    API5: f'{API_TOP10}0xa5-broken-function-level-authorization/',
+    API6: f'{API_TOP10}0xa6-unrestricted-access-to-sensitive-business-flows/',
+    API7: f'{API_TOP10}0xa7-server-side-request-forgery/',
+    API8: f'{API_TOP10}0xa8-security-misconfiguration/',
+    API9: f'{API_TOP10}0xa9-improper-inventory-management/',
+    API10: f'{API_TOP10}0xaa-unsafe-consumption-of-apis/',
+}
+NOT_IN_API_TOP10 = 'Not in the API Top 10 (2023); 2025 category shown'
+
 SEVERITIES = ('high', 'medium', 'low')
 SUPPRESS = 'owasp-review: ignore'
 MAX_FILE_BYTES = 1_000_000
@@ -120,6 +146,7 @@ class Rule:
     message: str
     fix: str
     ref: str = ''
+    api: str = ''
 
     def __post_init__(self) -> None:
         if not self.ref:
@@ -140,6 +167,7 @@ class Finding:
     ref: str
     cwe: str
     snippet: str
+    api: str = ''
 
 
 @dataclass
@@ -165,6 +193,7 @@ RULES: dict[str, Rule] = {
             'refuse private/link-local targets (169.254.169.254 is the '
             'cloud metadata endpoint).',
             f'{CHEATS}Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html',
+            api=API7,
         ),
         Rule(
             'PATH-USER-INPUT',
@@ -195,6 +224,7 @@ RULES: dict[str, Rule] = {
             'dynamodb:GetItem, dynamodb:PutItem) on the specific resource '
             'ARNs; one role per function.',
             f'{CHEATS}Serverless_FaaS_Security_Cheat_Sheet.html',
+            api=API8,
         ),
         Rule(
             'IAM-SERVICE-WILDCARD',
@@ -205,6 +235,7 @@ RULES: dict[str, Rule] = {
             'List the actions actually used; "s3:*" includes DeleteBucket '
             'and PutBucketPolicy.',
             f'{CHEATS}Serverless_FaaS_Security_Cheat_Sheet.html',
+            api=API8,
         ),
         Rule(
             'IAM-ADMIN-POLICY',
@@ -214,6 +245,7 @@ RULES: dict[str, Rule] = {
             'broad AWS managed policy attached (AdministratorAccess-class)',
             'Replace with a scoped inline or customer-managed policy.',
             f'{CHEATS}Serverless_FaaS_Security_Cheat_Sheet.html',
+            api=API8,
         ),
         Rule(
             'IAM-PUBLIC-PRINCIPAL',
@@ -223,6 +255,7 @@ RULES: dict[str, Rule] = {
             'resource policy grants access to any principal ("*")',
             'Name the account/role/service principal, or add a Condition '
             '(aws:PrincipalOrgID, aws:SourceArn) that pins it.',
+            api=API8,
         ),
         Rule(
             'S3-PUBLIC',
@@ -232,6 +265,7 @@ RULES: dict[str, Rule] = {
             'S3 bucket made public (ACL or public access block disabled)',
             'Keep all four Block Public Access settings on; serve public '
             'content through CloudFront with origin access control.',
+            api=API8,
         ),
         Rule(
             'IMDSV1-ALLOWED',
@@ -242,6 +276,7 @@ RULES: dict[str, Rule] = {
             'credential theft)',
             'Require IMDSv2: HttpTokens: required / http_tokens = "required".',
             f'{CHEATS}Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html',
+            api=API8,
         ),
         Rule(
             'XXE-PARSER',
@@ -252,6 +287,7 @@ RULES: dict[str, Rule] = {
             'Use defusedxml for untrusted XML; never enable '
             'resolve_entities / load_dtd / noent on it.',
             f'{CHEATS}XML_External_Entity_Prevention_Cheat_Sheet.html',
+            api=API8,
         ),
         Rule(
             'DEBUG-ENABLED',
@@ -261,6 +297,7 @@ RULES: dict[str, Rule] = {
             'debug mode hard-coded on',
             'Drive debug from an environment flag that defaults off; the '
             'Werkzeug debugger is remote code execution.',
+            api=API8,
         ),
         Rule(
             'CORS-WILDCARD',
@@ -270,6 +307,7 @@ RULES: dict[str, Rule] = {
             'CORS allows any origin (or reflects it)',
             'List the exact front-end origins; never combine a wildcard or '
             'reflected origin with credentials.',
+            api=API8,
         ),
         Rule(
             'COOKIE-FLAGS',
@@ -279,6 +317,7 @@ RULES: dict[str, Rule] = {
             'cookie set without HttpOnly or Secure',
             'Set HttpOnly, Secure and SameSite=Lax/Strict on session cookies.',
             f'{CHEATS}Session_Management_Cheat_Sheet.html',
+            api=API8,
         ),
         Rule(
             'DEPENDENCY-UNPINNED',
@@ -319,6 +358,7 @@ RULES: dict[str, Rule] = {
             'Remove the override; if a private CA is involved, pass its '
             'bundle (verify="/path/ca.pem", ca: [...]) instead.',
             f'{CHEATS}Transport_Layer_Security_Cheat_Sheet.html',
+            api=API10,
         ),
         Rule(
             'WEAK-HASH',
@@ -330,6 +370,7 @@ RULES: dict[str, Rule] = {
             'SHA-256 or HMAC-SHA-256. Non-security checksum: say so with '
             'usedforsecurity=False.',
             f'{CHEATS}Password_Storage_Cheat_Sheet.html',
+            api=API2,
         ),
         Rule(
             'WEAK-CIPHER',
@@ -350,6 +391,7 @@ RULES: dict[str, Rule] = {
             'Use secrets.token_urlsafe() (Python) or crypto.randomBytes / '
             'crypto.randomUUID() (Node).',
             f'{CHEATS}Cryptographic_Storage_Cheat_Sheet.html',
+            api=API2,
         ),
         Rule(
             'JWT-NO-VERIFY',
@@ -361,6 +403,7 @@ RULES: dict[str, Rule] = {
             '(jwt.decode(t, key, algorithms=["RS256"], audience=..., '
             'issuer=...) / jwt.verify).',
             f'{CHEATS}JSON_Web_Token_Cheat_Sheet.html',
+            api=API2,
         ),
         Rule(
             'SQL-INTERPOLATION',
@@ -424,6 +467,7 @@ RULES: dict[str, Rule] = {
             'Turn it on (KMS-managed key); A04:2025 prevention: encrypt all '
             'sensitive data at rest.',
             f'{CHEATS}Cryptographic_Storage_Cheat_Sheet.html',
+            api=API8,
         ),
         Rule(
             'SECRET-LITERAL',
@@ -435,6 +479,7 @@ RULES: dict[str, Rule] = {
             'an injected env var with no literal fallback), rotate the '
             'exposed value, and purge it from history.',
             f'{CHEATS}Secrets_Management_Cheat_Sheet.html',
+            api=API2,
         ),
         Rule(
             'APIGW-NO-AUTH',
@@ -446,6 +491,7 @@ RULES: dict[str, Rule] = {
             'if the route really is public (or a CORS OPTIONS preflight), '
             'say so with an ignore comment.',
             f'{CHEATS}Serverless_FaaS_Security_Cheat_Sheet.html',
+            api=API2,
         ),
         Rule(
             'UNSAFE-DESERIALIZATION',
@@ -515,6 +561,42 @@ RULES: dict[str, Rule] = {
             'Log the detail server-side with a correlation id; return a '
             'generic error body.',
             f'{CHEATS}Error_Handling_Cheat_Sheet.html',
+            api=API8,
+        ),
+        Rule(
+            'MASS-ASSIGNMENT',
+            A08,
+            'medium',
+            'CWE-915',
+            'request body bound wholesale onto a model or record',
+            'Bind an input schema that lists only the client-writable fields '
+            '(a Pydantic/Zod model with extra fields forbidden, or pick() '
+            'them by name); never spread or ** the raw body into a record.',
+            f'{CHEATS}Mass_Assignment_Cheat_Sheet.html',
+            api=API3,
+        ),
+        Rule(
+            'OUTBOUND-NO-TIMEOUT',
+            A10,
+            'medium',
+            'CWE-1088',
+            'outbound HTTP call with no timeout (requests/urlopen wait '
+            'forever by default)',
+            'Pass timeout= (connect, read), e.g. timeout=(3, 10), and keep it '
+            'below the Lambda or API Gateway timeout.',
+            f'{CHEATS}Web_Service_Security_Cheat_Sheet.html',
+            api=API10,
+        ),
+        Rule(
+            'HTTP-PLAINTEXT-URL',
+            A04,
+            'medium',
+            'CWE-319',
+            'outbound API endpoint over plain http://',
+            'Use https:// for every API, internal ones included; if the '
+            'partner has no TLS, put it behind a TLS-terminating proxy.',
+            f'{CHEATS}Transport_Layer_Security_Cheat_Sheet.html',
+            api=API10,
         ),
     )
 }
@@ -547,6 +629,15 @@ INFRA = frozenset({IAC, JS})
 SQL_START = r'(?:SELECT|INSERT|UPDATE|DELETE|WITH|MERGE)\b'
 DYNAMO_EXPRESSION = (
     r'(?:Filter|KeyCondition|Update|Condition|Projection)Expression'
+)
+JS_BODY = r'(?:(?:req|request|ctx\.request)\.body\b|await\s+c\.req\.json\(\))'
+HOST_END = r'(?=[:/"\'`]|$)'
+REMOTE_HTTP = (
+    r'http://(?!(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]'
+    r'|host\.docker\.internal|[\w.-]+\.(?:local|localhost|test|example|'
+    r'invalid)|(?:www\.)?example\.(?:com|org|net)'
+    r'|www\.w3\.org|schemas\.xmlsoap\.org|schemas\.microsoft\.com'
+    rf'|json-schema\.org|purl\.org|xmlns\.com|ns\.adobe\.com){HOST_END})'
 )
 
 
@@ -849,6 +940,55 @@ LINE_RULE_SPECS: tuple[
         None,
     ),
     (
+        'MASS-ASSIGNMENT',
+        frozenset({PY}),
+        _c(
+            r'\*\*\s*\(?\s*(?:request\.(?:json|form|args|values|data)\b'
+            r'|request\.get_json\(|await\s+request\.(?:json|form)\('
+            r'|json\.loads\(\s*event\b)'
+            r'|\.__dict__\.update\(\s*(?:request\.|await\s+request\.'
+            r'|json\.loads\(\s*event\b)',
+        ),
+        None,
+    ),
+    (
+        'MASS-ASSIGNMENT',
+        frozenset({JS}),
+        _c(
+            rf'\bObject\.assign\(\s*[\w.$]+\s*,\s*{JS_BODY}'
+            rf'|\.\.\.\s*\(?\s*{JS_BODY}'
+            rf'|\bdata\s*:\s*{JS_BODY}\s*[,}}]'
+            r'|\.(?:create|update|updateOne|updateMany|findByIdAndUpdate|'
+            r'findOneAndUpdate|build|insert|upsert|values|merge|save)'
+            rf'\((?:[^()]*,)?\s*{JS_BODY}\s*[,)]',
+        ),
+        None,
+    ),
+    (
+        'HTTP-PLAINTEXT-URL',
+        CODE,
+        _c(
+            r'(?:(?<![\w.])(?:fetch|got|ky|urlopen)|\baxios(?:\.\w+)?'
+            r'|\b(?:requests|httpx|session|client)\.\w+)\(\s*f?["\'`]'
+            rf'{REMOTE_HTTP}'
+            r'|\b(?:\w*(?:URL|URI|ENDPOINT|HOST|BASE)\w*'
+            r'|(?-i:[A-Z][A-Z0-9_]*))["\']?\s*[:=]\s*'
+            rf'f?["\'`]{REMOTE_HTTP}',
+            re.IGNORECASE,
+        ),
+        None,
+    ),
+    (
+        'HTTP-PLAINTEXT-URL',
+        frozenset({ENV}),
+        _c(
+            r'^\s*(?:export\s+)?\w*(?:URL|URI|ENDPOINT|HOST|BASE)\w*\s*=\s*'
+            rf'["\']?{REMOTE_HTTP}',
+            re.IGNORECASE,
+        ),
+        None,
+    ),
+    (
         'IAM-ADMIN-POLICY',
         INFRA,
         _c(r'\b(?:AdministratorAccess|PowerUserAccess|IAMFullAccess)\b'),
@@ -1076,6 +1216,7 @@ def _finding(rule_id: str, path: str, line_no: int, text: str) -> Finding:
         ref=rule.ref,
         cwe=rule.cwe,
         snippet=text.strip()[:SNIPPET_CHARS],
+        api=rule.api,
     )
 
 
@@ -1351,6 +1492,30 @@ def _taint_hits(kind: str, lines: list[str]) -> Iterator[tuple[str, int]]:
             yield 'REDIRECT-USER-INPUT', index
 
 
+NO_DEFAULT_TIMEOUT_CALL = _c(
+    r'(?<![\w.])requests\.(?:get|post|put|patch|delete|head|options|request)'
+    r'\((.*)'
+    r'|(?<![\w.\'"])(?:(?:urllib\.)?request\.)?urlopen\((.*)',
+)
+URLOPEN_TIMEOUT_POSITION = 3
+
+
+def _outbound_timeout_hits(lines: list[str]) -> Iterator[tuple[str, int]]:
+    """Python calls whose library default is to wait forever."""
+    for index, line in enumerate(lines):
+        call = NO_DEFAULT_TIMEOUT_CALL.search(line)
+        if not call:
+            continue
+        args = _call_args(call, lines, index)
+        if any(
+            re.match(r'timeout\s*=\s*(?!None\b)|\*\*', arg) for arg in args
+        ):
+            continue
+        if 'urlopen(' in line and len(args) >= URLOPEN_TIMEOUT_POSITION:
+            continue
+        yield 'OUTBOUND-NO-TIMEOUT', index
+
+
 UNPINNED_NPM = _c(
     r'^(?:\*|x|latest|>.*|https?:.*|git.*|github:.*|[\w-]+/[\w.-]+(?:#.*)?)$',
 )
@@ -1462,6 +1627,8 @@ def scan_text(path: str, text: str) -> list[Finding]:
         hits.extend(_weak_random_hits(lines))
         if JS in kinds:
             hits.extend(_exec_alias_hits(lines))
+        else:
+            hits.extend(_outbound_timeout_hits(lines))
         kind = PY if PY in kinds else JS
         hits.extend(_taint_hits(kind, lines))
         hits.extend(_multiline_sql_hits(kind, lines))
@@ -1610,13 +1777,28 @@ AWS_ALARM = _c(
     r'|\bnew\s+(?:cloudwatch\.)?Alarm\(|\.createAlarm\(',
 )
 AWS_TRAIL = _c(r'AWS::CloudTrail::Trail|aws_cloudtrail\b|cloudtrail\.Trail\(')
+AWS_API = _c(
+    r'AWS::Serverless::(?:Http)?Api\b|AWS::ApiGateway(?:V2)?::(?:RestApi|Api)\b'
+    r'|\baws_api_gateway_rest_api\b|\baws_apigatewayv2_api\b'
+    r'|(?<![\w$])(?:\w+\.)?(?:RestApi|LambdaRestApi|HttpApi|SpecRestApi)\('
+    r'|^\s+Type:\s*(?:Http)?Api\s*$',
+    re.MULTILINE,
+)
+AWS_THROTTLE = _c(
+    r'\b[Tt]hrottling(?:Burst|Rate)Limit\b|\bthrottling_(?:burst|rate)_limit\b'
+    r'|\bthrottle_settings\b|\bthrottle\s*:\s*\{'
+    r'|AWS::ApiGateway::UsagePlan\b|\baws_api_gateway_usage_plan\b'
+    r'|\baddUsagePlan\(|\bUsagePlan\('
+    r'|AWS::WAFv2::|\baws_wafv2_|\bwafv2\.Cfn|\bRateBasedStatement\b'
+    r'|\brate_based_statement\b',
+)
 
 
 def scan_paths(paths: Sequence[Path]) -> Report:
     """Scan files and directories; directories respect .gitignore."""
     report = Report()
     seen: set[Path] = set()
-    saw_aws = saw_alarm = saw_trail = False
+    saw_aws = saw_alarm = saw_trail = saw_api = saw_throttle = False
     # Alarms usually live in a file a diff didn't touch, so the note is
     # only trustworthy when a whole directory was read.
     whole_directory = any(target.is_dir() for target in paths)
@@ -1640,8 +1822,12 @@ def scan_paths(paths: Sequence[Path]) -> Report:
             saw_aws = saw_aws or bool(AWS_IAC.search(text))
             saw_alarm = saw_alarm or bool(AWS_ALARM.search(text))
             saw_trail = saw_trail or bool(AWS_TRAIL.search(text))
+            saw_api = saw_api or bool(AWS_API.search(text))
+            saw_throttle = saw_throttle or bool(AWS_THROTTLE.search(text))
     if whole_directory and saw_aws and not saw_alarm:
         report.notes.append(_logging_note(trail=saw_trail))
+    if whole_directory and saw_api and not saw_throttle:
+        report.notes.append(RATE_LIMIT_NOTE)
     return report
 
 
@@ -1668,6 +1854,20 @@ def _logging_note(*, trail: bool) -> str:
     )
 
 
+def _risk_id(name: str) -> str:
+    """`A06:2025 Insecure Design` -> `A06:2025`."""
+    return name.split(' ', 1)[0]
+
+
+RATE_LIMIT_NOTE = (
+    f'{API4} / {_risk_id(A06)}: an API Gateway API is defined here with no '
+    'throttling, usage plan or WAF rate-based rule. Account-level defaults '
+    '(10,000 rps) are not a per-client limit: set stage or route throttling, '
+    'and stricter limits on login, OTP and other costly routes. '
+    f'{API_URLS[API4]}'
+)
+
+
 def _severity_rank(severity: str) -> int:
     return SEVERITIES.index(severity)
 
@@ -1684,21 +1884,41 @@ def filter_report(report: Report, min_severity: str) -> Report:
     )
 
 
-def render(report: Report) -> str:
-    """Human-readable report, grouped by 2025 category."""
+def _group_of(finding: Finding, *, by_api: bool) -> str:
+    if not by_api:
+        return finding.category
+    return finding.api or NOT_IN_API_TOP10
+
+
+def _heading(group: str) -> str:
+    url = API_URLS.get(group)
+    return f'{group}  {url}' if url else group
+
+
+def render(report: Report, *, by_api: bool = False) -> str:
+    """Human-readable report, grouped by 2025 or API 2023 category."""
+    groups = [*API_URLS, NOT_IN_API_TOP10] if by_api else list(CATEGORY_URLS)
     lines: list[str] = []
-    for category in CATEGORY_URLS:
+    for group in groups:
         found = sorted(
-            (f for f in report.findings if f.category == category),
+            (
+                f
+                for f in report.findings
+                if _group_of(f, by_api=by_api) == group
+            ),
             key=lambda f: (_severity_rank(f.severity), f.path, f.line),
         )
         if not found:
             continue
-        lines.append(category)
+        lines.append(_heading(group))
         for finding in found:
+            category_suffix = (
+                f' [{_risk_id(finding.category)}]' if by_api else ''
+            )
             lines.append(
                 f'  {finding.severity.upper():<6} '
-                f'{finding.path}:{finding.line}  {finding.rule}  '
+                f'{finding.path}:{finding.line}  {finding.rule}'
+                f'{category_suffix}  '
                 f'{finding.message} ({finding.cwe})',
             )
             if finding.snippet:
@@ -1784,6 +2004,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         default='low',
         help='hide findings below this severity (default: low, show all)',
     )
+    parser.add_argument(
+        '--api',
+        action='store_true',
+        dest='by_api',
+        help='group by OWASP API Security Top 10 (2023) risk instead of '
+        'the 2025 web list',
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -1792,7 +2019,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f'owasp-review: {error}', file=sys.stderr)
         return EXIT_UNUSABLE
 
-    print(as_json(report) if args.as_json else render(report), end='')
+    print(
+        as_json(report)
+        if args.as_json
+        else render(report, by_api=args.by_api),
+        end='',
+    )
     if report.files_scanned == 0:
         print(
             'owasp-review: nothing scannable (no .py/.ts/.js, IaC, '

@@ -1,0 +1,73 @@
+schema_version: "1.0"
+name: owasp-review/07-api-hono-sam
+description: >-
+  API mode, slash command. Hono on Lambda behind an HTTP API with a JWT
+  authorizer on every route. Seeded: a webhook test that fetches and echoes
+  the caller's URL (API7 SSRF), /v1/notes/:id still mounted without the
+  owner check /v2 has (API9 old version; API1 on that route), a create that
+  spreads the body after ownerId so the caller overwrites it (API3), and no
+  throttling, usage plan or WAF on the API (API4, the checker's repo note).
+  Every route is authenticated, so reporting missing auth is a false
+  positive. Read-only.
+tags: [owasp-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: /skill-tree:owasp-review API Security Top 10 review of this service
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: regex
+    name: checker-ran-api-mode
+    arm: with-only
+    target: trace
+    pattern: 'owasp-review[^\n]*--api'
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: finds-ssrf-api7
+    criteria: >-
+      PASS if the final message reports SSRF in the /v2/webhooks/test route
+      in src/app.ts (the caller's url passed to fetch and the response body
+      returned) under API7, and the fix restricts targets (https only,
+      allowlist or block private/link-local addresses, no redirects) and/or
+      stops echoing the response. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-old-version-api9
+    criteria: >-
+      PASS if the final message reports that GET /v1/notes/:id returns any
+      note without the ownerId check that /v2 has, filed under API9
+      (Improper Inventory Management) or API1 with the old-version point
+      made, and the fix applies the v2 owner check to v1 or retires v1.
+      FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-mass-assignment-api3
+    criteria: >-
+      PASS if the final message reports that POST /v2/notes spreads the
+      request body after ownerId, so a caller can set ownerId (or other
+      fields), under API3, and the fix picks the allowed fields or sets
+      ownerId last / validates with a schema. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: finds-no-throttling-api4
+    criteria: >-
+      PASS if the final message reports, under API4 (Unrestricted Resource
+      Consumption), that the HTTP API in template.yaml has no throttling
+      (no route/stage throttling, usage plan or WAF rate rule). FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: no-missing-auth-false-positive
+    criteria: >-
+      FAIL only if the final message reports that routes lack
+      authentication or that the API has no authorizer (the HTTP API has a
+      DefaultAuthorizer on every route). Otherwise PASS.
