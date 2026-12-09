@@ -294,8 +294,8 @@ def cmd_doctor(root: Path, _args: list[str]) -> int:
     print()
 
     for skill in skills:
-        # A skill can share its name with a system command (`shortcuts`
-        # on macOS), so finding the name on PATH isn't enough.
+        # A skill can share its name with a system command,
+        # so finding the name on PATH isn't enough.
         found = shutil.which(skill.name)
         ours = bool(
             skill.cli

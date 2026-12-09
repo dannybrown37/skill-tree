@@ -1,4 +1,4 @@
-"""Tests for the shortcuts plist checker."""
+"""Tests for the ios-shortcut plist checker."""
 
 import plistlib
 import re
@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from shortcuts_cli import EXIT_OK, EXIT_PROBLEMS, EXIT_USAGE, check, main
+from ios_shortcut_cli import EXIT_OK, EXIT_PROBLEMS, EXIT_USAGE, check, main
 
 HERE = Path(__file__).resolve().parent
 EXAMPLES_MD = HERE.parent / 'references' / 'EXAMPLES.md'
@@ -484,20 +484,25 @@ def test_bare_run_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
 
 def test_version_runs_from_anywhere(tmp_path: Path) -> None:
     result = subprocess.run(
-        [str(HERE / 'shortcuts'), '--version'],
+        [str(HERE / 'ios-shortcut'), '--version'],
         cwd=tmp_path,
         capture_output=True,
         text=True,
         check=False,
     )
     assert result.returncode == 0
-    assert result.stdout.startswith('shortcuts ')
+    assert result.stdout.startswith('ios-shortcut ')
 
 
 def test_wrapper_runs_the_checker(tmp_path: Path) -> None:
     path = write(tmp_path, shortcut([text(A)]), plistlib.FMT_BINARY)
     result = subprocess.run(
-        [sys.executable, str(HERE / 'shortcuts_cli.py'), 'check', str(path)],
+        [
+            sys.executable,
+            str(HERE / 'ios_shortcut_cli.py'),
+            'check',
+            str(path),
+        ],
         capture_output=True,
         text=True,
         check=False,

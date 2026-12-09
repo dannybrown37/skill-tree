@@ -23,5 +23,5 @@ ui-designer: 195
 # Reference files over 500 lines, keyed by path under skills/.
 # Vendored unchanged from upstream (see references/NOTICE.md), so splitting
 # them would fork the copy; re-pin when bumping the upstream commit.
-shortcuts/references/ACTIONS.md: 638
-shortcuts/references/EXAMPLES.md: 589
+ios-shortcut/references/ACTIONS.md: 638
+ios-shortcut/references/EXAMPLES.md: 589

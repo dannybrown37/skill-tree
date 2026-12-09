@@ -1,5 +1,5 @@
 ---
-name: shortcuts
+name: ios-shortcut
 description: "Make an iOS/macOS Shortcut by writing its plist — \"make a Shortcut that…\", \"build a .shortcut file\", \"generate a Shortcuts plist\", \"automate this on my iPhone\". Covers action identifiers, variable wiring (OutputUUID / attachmentsByRange), control flow, and a checker that catches broken wiring before import. Signing needs a Mac."
 ---
 
@@ -76,9 +76,9 @@ A shortcut is a dict whose `WFWorkflowActions` array holds one dict per action:
 ## Check
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT:-${SKILL_TREE_DIR:-$HOME/projects/skill-tree}}/skills/shortcuts/scripts/shortcuts" check MyShortcut.shortcut
+"${CLAUDE_PLUGIN_ROOT:-${SKILL_TREE_DIR:-$HOME/projects/skill-tree}}/skills/ios-shortcut/scripts/ios-shortcut" check MyShortcut.shortcut
 # or, with the plugin installed:
-skill-tree shortcuts check MyShortcut.shortcut
+skill-tree ios-shortcut check MyShortcut.shortcut
 ```
 
 Reads XML or binary plists (stdlib only, no Mac needed) and prints one line per problem,
@@ -99,7 +99,7 @@ Exit 0 clean, 1 problems, 2 usage error. It checks structure and wiring, not whe
 action or parameter name exists. Only the Shortcuts app knows that, so keep looking names up
 in the references.
 
-This checker is invoked by path or via `skill-tree`. A bare `shortcuts` on a Mac is Apple's
+This checker is `ios-shortcut`, invoked by path or via `skill-tree`. A bare `shortcuts` on a Mac is Apple's
 CLI, which is the one that signs.
 
 ## Sign

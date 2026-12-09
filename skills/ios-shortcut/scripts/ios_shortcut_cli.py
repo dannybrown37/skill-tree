@@ -314,14 +314,14 @@ def version() -> str:
 
 def build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
     parser = argparse.ArgumentParser(
-        prog='shortcuts',
+        prog='ios-shortcut',
         description='Check Apple Shortcuts plists (.shortcut files).',
         epilog='Signing is separate: on macOS, `shortcuts sign` (Apple).',
     )
     parser.add_argument(
         '--version',
         action='version',
-        version=f'shortcuts {version()}',
+        version=f'ios-shortcut {version()}',
     )
     subparsers = parser.add_subparsers(dest='command')
     check_parser = subparsers.add_parser(
@@ -351,7 +351,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     unusable = [path for path in args.files if not path.is_file()]
     for path in unusable:
         reason = 'not a file' if path.exists() else 'no such file'
-        print(f'shortcuts: {path}: {reason}', file=sys.stderr)
+        print(f'ios-shortcut: {path}: {reason}', file=sys.stderr)
     if unusable:
         return EXIT_USAGE
 
