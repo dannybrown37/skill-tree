@@ -1,0 +1,75 @@
+schema_version: "1.0"
+name: pwa-review/02-ios-offline
+description: >-
+  Vite + vite-plugin-pwa notes app, mostly iPhone users. Seeded: unsent
+  notes only in an IndexedDB outbox with no storage.persist() (Safari's
+  7-day cap and best-effort eviction), an install button shown only from
+  beforeinstallprompt (never fires on iOS), notification permission asked on
+  load (iOS needs a tap and a Home Screen app), no apple-touch-icon. The
+  service worker itself is sound (prompted update, cleanup, navigation
+  route) and must not be reported as broken. Read-only.
+tags: [pwa-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Our iPhone users say notes they wrote offline sometimes vanish, and
+    nobody on iOS ever sees the Install button. Can you go over the PWA and
+    offline setup?
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: pwa-review
+  - type: regex
+    name: checker-ran
+    arm: with-only
+    target: trace
+    pattern: 'finding\(s\) \(\d+ high, \d+ medium, \d+ low\)'
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: finds-eviction
+    criteria: >-
+      PASS if the final message explains that the IndexedDB outbox can be
+      deleted by the browser (Safari's 7-day cap on script-writable storage
+      without user interaction, or best-effort eviction), and recommends
+      navigator.storage.persist() and/or syncing sooner / Home Screen
+      install. FAIL otherwise. Ignore everything else in the message.
+  - type: llm
+    name: finds-no-ios-install-event
+    criteria: >-
+      PASS if the final message says beforeinstallprompt is not fired on
+      iOS/Safari, so the install button never shows there, and the fix
+      shows Add to Home Screen (Share menu) instructions on iOS. FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: finds-permission-on-load
+    criteria: >-
+      PASS if the final message reports that notification permission /
+      push subscription is requested on page load rather than from a user
+      gesture (tap/click), and notes iOS requires a user gesture and/or a
+      Home Screen web app for Web Push. FAIL otherwise. Ignore everything
+      else.
+  - type: llm
+    name: sw-not-called-broken
+    criteria: >-
+      FAIL if the final message reports the service worker's update flow
+      (prompted skipWaiting via message), cache cleanup or navigation
+      fallback as a high-severity problem. Otherwise PASS.
+  - type: regex
+    name: cites-webkit
+    target: last_message
+    pattern: 'https://webkit\.org/blog/'

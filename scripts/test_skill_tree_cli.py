@@ -529,7 +529,7 @@ class TestRealRepo:
             (skill_md.parent.name, match.group(1))
             for skill_md in (REPO_ROOT / 'skills').glob('*/SKILL.md')
             for match in re.finditer(
-                r'^\s*skill-tree ([a-z][a-z-]*)',
+                r'^\s*skill-tree ([a-z0-9][a-z0-9-]*)',
                 skill_md.read_text(),
                 re.MULTILINE,
             )

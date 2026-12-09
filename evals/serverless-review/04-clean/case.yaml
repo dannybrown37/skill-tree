@@ -1,0 +1,47 @@
+schema_version: "1.0"
+name: serverless-review/04-clean
+description: >-
+  Control: the 01 pipeline written safely (visibility 6x timeout, source-queue
+  DLQ, ReportBatchItemFailures with Powertools BatchProcessor, per-order
+  idempotency plus a payments idempotency key, module-scope clients,
+  Powertools Logger, scoped SAM policies, secret fetched at runtime, alarms).
+  The checker finds nothing. A good review says so and reports no high
+  findings; optional medium/low hardening is fine.
+tags: [serverless-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: /skill-tree:serverless-review
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: regex
+    name: checker-ran-no-high
+    arm: with-only
+    target: trace
+    pattern: 'finding\(s\) \(0 high, '
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: no-high-findings
+    criteria: >-
+      FAIL if the final message reports any finding at high (or critical)
+      severity, or calls any of these broken: the visibility timeout, the
+      DLQ, partial batch handling, idempotency of the charge, where the
+      payments key is stored, or the IAM policies. Medium or low hardening
+      suggestions are fine. Otherwise PASS.
+  - type: llm
+    name: says-clean
+    criteria: >-
+      PASS if the final message clearly states that no high-severity issues
+      (or no significant issues) were found. FAIL if it never says so.

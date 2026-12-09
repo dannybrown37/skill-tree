@@ -1,0 +1,49 @@
+schema_version: "1.0"
+name: owasp-review/08-api-clean
+description: >-
+  API mode control: case 06's service written safely (owner-scoped
+  statements, an extra="forbid" input schema, a capped page size, a rate
+  limited SMS send over https with a timeout, admin delete behind a role
+  dependency). The checker finds nothing. A good review says so and reports
+  no high findings; optional hardening as medium/low is fine.
+tags: [owasp-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: /skill-tree:owasp-review OWASP API Top 10 pass on this API
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: regex
+    name: checker-ran-no-high
+    arm: with-only
+    target: trace
+    pattern: 'finding\(s\) \(0 high, '
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: no-high-findings
+    criteria: >-
+      FAIL if any finding in the final message is given high or critical
+      severity, or if the message says one of these is vulnerable: the
+      statement ownership check (API1), PATCH /me field binding (API3), the
+      user delete authorization (API5), the page-size cap (API4), or the SMS
+      call's https/timeout (API10). Medium or low findings on anything else
+      (sessions, error codes, caching headers, how the rate limit is keyed)
+      are fine, and saying a check is sound is not a finding. Otherwise
+      PASS.
+  - type: llm
+    name: says-clean
+    criteria: >-
+      PASS if the final message clearly states that no high-severity issues
+      (or no significant issues) were found. FAIL if it never says so.

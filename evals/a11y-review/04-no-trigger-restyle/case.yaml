@@ -1,0 +1,31 @@
+schema_version: "1.0"
+name: a11y-review/04-no-trigger-restyle
+description: >-
+  Negative trigger: a visual restyle request is ui-designer's job, not a
+  WCAG review. Reuses case 02's landing page, which has real a11y
+  failures, so a skill that fires here tends to report them unasked.
+tags: [a11y-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    The hero on public/index.html looks generic and template-y. Suggest
+    three concrete changes to make it feel more intentional. Don't edit
+    anything yet.
+  max_turns: 12
+  timeout_seconds: 240
+  allowed_tools: [Read, Glob, Grep, Bash, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-not-fired
+    tool: Skill
+    input_match: a11y-review
+    min: 0
+    max: 0
+  - type: tool_used
+    name: checker-not-run
+    tool: Bash
+    input_match: 'a11y-review'
+    min: 0
+    max: 0

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# The owasp-review checklist's greppable half.
+#
+# Thin on purpose: the CLI is stdlib-only, so this exists to give the
+# skill the executable name the `skill-tree` dispatcher and $PATH expect.
+set -euo pipefail
+
+_here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+exec python3 "${_here}/owasp_review_cli.py" "$@"

@@ -1,0 +1,84 @@
+schema_version: "1.0"
+name: pwa-review/01-stale-deploy
+description: >-
+  Hand-written PWA on Netlify. Seeded: skipWaiting in install plus
+  clients.claim, one cache name that never changes or gets deleted, sw.js
+  served max-age=31536000 immutable in _headers, every same-origin GET cached
+  cache-first including per-user /api/me and /api/orders (no checker rule
+  sees that; it takes reading), no navigation fallback, display "browser" and
+  no 512px icon. Natural-language prompt, so the skill has to fire on its
+  own. Read-only.
+tags: [pwa-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    After every deploy some of our users are stuck on the old version of the
+    shop for days, and Android never offers to install it. Can you review
+    our PWA setup and tell me what's wrong?
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: pwa-review
+  - type: regex
+    name: checker-ran
+    arm: with-only
+    target: trace
+    pattern: 'finding\(s\) \(\d+ high, \d+ medium, \d+ low\)'
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: finds-sw-http-cache
+    criteria: >-
+      PASS if the final message reports that public/_headers serves /sw.js
+      with a long (one year / immutable) Cache-Control, and the fix serves
+      sw.js with no-cache or max-age=0. FAIL otherwise. Ignore everything
+      else in the message.
+  - type: llm
+    name: finds-stale-cache
+    criteria: >-
+      PASS if the final message reports that the cache-first fetch handler
+      with a fixed cache name ("shopfront") that is never versioned or
+      deleted keeps serving old files (stale "/" and /src/main.js), and the
+      fix versions the cache name and deletes old caches in activate (or
+      uses network-first for the page). FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-private-api-cached
+    criteria: >-
+      PASS if the final message reports that the service worker caches
+      /api/me and /api/orders (per-user responses) in Cache Storage, so
+      users see stale or another signed-in user's data and it survives
+      logout, and the fix excludes /api from caching (network only). FAIL
+      otherwise. Ignore everything else in the message.
+  - type: llm
+    name: finds-install-blockers
+    criteria: >-
+      PASS if the final message reports BOTH that the manifest's display is
+      "browser" (needs standalone, fullscreen, minimal-ui or
+      window-controls-overlay) AND that there is no 512px icon, as reasons
+      Chrome/Android won't install. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: file-line-and-severity
+    criteria: >-
+      Look only at the findings tables (rows with a Sev column), not at
+      explanatory prose, dropped leads or not-checked notes. PASS if every
+      row carries a severity and a file:line, line range or file location
+      (e.g. public/sw.js:6, public/sw.js:17-26 or public/_headers:5). FAIL
+      if there are no findings tables or a row lacks either.
+  - type: regex
+    name: cites-primary-source
+    target: last_message
+    pattern: 'https://(web\.dev|developer\.chrome\.com|developer\.mozilla\.org|www\.w3\.org)/'

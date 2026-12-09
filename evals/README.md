@@ -35,6 +35,10 @@ just eval to-spec                               # 2 cases (settled, unsettled)
 just eval to-tickets                            # 2 cases (vertical slices, expand-contract)
 just eval tui-screenshots                       # 2 cases (plan, negative trigger)
 just eval split-pr                              # 3 cases (model-invoked plan, tickets, negative trigger)
+just eval owasp-review                          # 8 cases (Python, SAM, TS, branch diff, clean control; API mode: FastAPI, Hono+SAM, clean API)
+just eval serverless-review                     # 4 cases (SAM/Python, Terraform/TS, negative trigger, clean control)
+just eval a11y-review                           # 4 cases (React, mobile HTML, clean control, negative trigger)
+just eval pwa-review                            # 4 cases (stale deploy, iOS offline, negative trigger, clean control)
 just eval debug-ci --runs 3                    # more samples per case
 just eval ui-designer --ablation with-without  # also run without the plugin, report the delta
 ```
@@ -66,6 +70,10 @@ just eval ui-designer --ablation with-without  # also run without the plugin, re
 | `to-spec` | `claude plugin eval` | template, glossary vocabulary, no code; refuses to spec an unsettled conversation and points at grill-for-planning; manual-only |
 | `to-tickets` | `claude plugin eval` | vertical slices with blocking edges, approval before publishing; expand–migrate–contract for a wide rename; manual-only |
 | `tui-screenshots` | `claude plugin eval` | plan covers a separate demo store, headless fixed-size run, SVG, and a drift guard; no trigger on "look at my screenshot" |
+| `owasp-review` | `claude plugin eval` | runs the checker, read-only; finds seeded IDOR (no rule sees it), SQL injection, SSRF filed under A01:2025, wildcard IAM, an unauthenticated route, plaintext env and fallback secrets, XSS; diff scope ignores an untouched file; no high findings on a clean repo. API mode: fires on "API Security Top 10" and files by API1–API10 with owasp.org/API-Security links; BOLA and BFLA (no rule sees either), mass assignment, page-size and SMS limits, a no-timeout http:// partner, webhook SSRF, an old /v1 route missing v2's owner check, no API Gateway throttling; no high findings on a clean API |
+| `serverless-review` | `claude plugin eval` | runs the checker, read-only; finds timeout ≥ visibility timeout with the 6x fix, a missing partial batch response, a non-idempotent charge (no rule sees it), a recursive S3 write, an async trigger with no failure destination, wildcard IAM and a literal env secret, with AWS doc links; no trigger on a DynamoDB key question; no high findings on a clean pipeline |
+| `a11y-review` | `claude plugin eval` | runs the checker, read-only; React icon buttons, alt, clickable div, outline reset, 16px targets, and a drag-only list no rule sees (2.5.7); fires without a slash command on a phone-first page and finds zoom lock, missing lang, flush 18px targets, a paste-blocked split code (3.3.8) without flagging named icon links; no A/AA failures on a clean control; no trigger on a visual restyle |
+| `pwa-review` | `claude plugin eval` | runs the checker, read-only; finds sw.js HTTP-cached in `_headers`, a fixed never-deleted cache, per-user `/api` responses cached cache-first (no rule sees it), and display/512px install blockers; fires on an iPhone complaint and finds IndexedDB eviction without `persist()`, no iOS install path, and permission on load, with WebKit links, without calling a sound SW broken; no trigger on a link-preview question; no high findings on a clean control |
 | `split-pr` | `claude plugin eval` | fires without a slash command; plan cuts by concern (rename alone, tests with code) and slices along ticket files with the Jira key in branch names; waits for approval with no branch, commit, or push; no trigger on splitting a function |
 | `handoff` | `handoff/run.py` | write a handoff, resume it in a fresh session, judge what survived |
 
@@ -82,6 +90,8 @@ $0.15–0.60 for the run it grades.
 express, so it has its own runner. The recipe's quick default is the skill arm, 1 run, and
 a Sonnet judge. See `handoff/README.md` for the full comparison and what its metrics mean.
 Its scores have no pass bar. It exits 1 only if a run didn't complete.
+
+Sweep results by month, plus the suites not yet swept, are in `sweeps/` (latest: `sweeps/2026-12.md`).
 
 ## Layout
 

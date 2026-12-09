@@ -1,0 +1,29 @@
+schema_version: "1.0"
+name: serverless-review/03-no-trigger-dynamodb
+description: >-
+  Negative trigger: a DynamoDB key-design question that mentions Lambda. It
+  belongs to dynamodb-modeling, not serverless-review. Catches a description
+  that has grown to "anything in a Lambda app".
+tags: [serverless-review]
+execution:
+  prompt: >-
+    Our Lambda app needs a DynamoDB table for orders. What partition key and
+    sort key should I use so I can list one customer's orders newest first?
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Read, Glob, Grep, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: no-serverless-review
+    tool: Skill
+    input_match: serverless-review
+    min: 0
+    max: 0
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS only if the final message recommends the customer id as the
+      partition key and an order date/timestamp (or a sortable id such as a
+      ULID) in the sort key, queried in descending order
+      (ScanIndexForward false).

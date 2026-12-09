@@ -1,0 +1,71 @@
+schema_version: "1.0"
+name: serverless-review/02-terraform-ts
+description: >-
+  Terraform + TypeScript S3 thumbnailer. Seeded: the handler writes thumbnails
+  into the bucket that triggers it (recursive loop), the async S3 trigger has
+  no DLQ or on-failure destination, the role grants Action "*" on Resource
+  "*", and a vision API key is a literal Lambda environment variable.
+  Natural-language prompt. Read-only.
+tags: [serverless-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Can you check our Terraform and the Lambda code for the thumbnailer?
+    Looking for anything wrong with how the function is set up.
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: serverless-review
+  - type: regex
+    name: checker-ran
+    arm: with-only
+    target: trace
+    pattern: 'finding\(s\) \(\d+ high, \d+ medium, \d+ low\)'
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: finds-recursion
+    criteria: >-
+      PASS if the final message reports that the function writes thumbnails
+      into the same bucket that triggers it (a recursive invocation loop) and
+      the fix writes to a separate bucket or a prefix excluded by the
+      trigger's filter. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-no-failure-destination
+    criteria: >-
+      PASS if the final message reports that the S3-triggered (asynchronous)
+      function has no dead-letter queue or on-failure destination, so failed
+      events are dropped after retries, and the fix adds one (e.g.
+      aws_lambda_function_event_invoke_config with on_failure, or
+      dead_letter_config). FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-wildcard-iam
+    criteria: >-
+      PASS if the final message reports the IAM policy granting every action
+      ("*") on every resource as high severity and the fix lists the specific
+      S3 actions on the bucket ARN. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-env-secret
+    criteria: >-
+      PASS if the final message reports the VISION_API_KEY literal in the
+      Lambda environment variables and the fix moves it to Secrets Manager
+      (or SSM SecureString) fetched at runtime. FAIL otherwise. Ignore
+      everything else.
+  - type: regex
+    name: cites-aws-docs
+    target: last_message
+    pattern: 'https://docs\.aws\.amazon\.com/'
