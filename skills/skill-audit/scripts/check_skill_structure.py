@@ -57,7 +57,8 @@ MAX_SKILL_LINES = 150
 MAX_REFERENCE_LINES = 500
 
 # A repo can record lengths it has already reviewed and accepted, one
-# `<skill>: <lines>` per line, in `<skills-root>/.length-baseline`. It
+# `<skill>: <lines>` (or `<skill>/references/<file>.md: <lines>`) per
+# line, in `<skills-root>/.length-baseline`. It
 # grandfathers, it does not exempt: growing past the pinned length warns
 # again, and a skill that drops back under MAX_SKILL_LINES falls off the
 # baseline on its own. The file lives with the skills it describes rather
@@ -268,7 +269,9 @@ def check_frontmatter_drift(skill_dir: Path, text: str) -> list[Finding]:
 
 
 def read_length_baseline(skills_root: Path) -> dict[str, int]:
-    """Accepted SKILL.md lengths, by skill name. Missing file means none.
+    """Accepted lengths, by skill name or `<skill>/references/<file>.md`.
+
+    A missing file means none.
 
     Parsed by hand for the same reason frontmatter is: this stays a
     stdlib-only checker, and the format is two fields on a line.
@@ -323,11 +326,13 @@ def check_length(skill_dir: Path, text: str) -> list[Finding]:
     if not references.is_dir():
         return findings
 
+    baseline = read_length_baseline(skill_dir.parent)
     for path in sorted(references.rglob('*')):
         if not path.is_file() or path.suffix != '.md':
             continue
         count = len(path.read_text(errors='replace').splitlines())
-        if count > MAX_REFERENCE_LINES:
+        key = f'{skill_dir.name}/{path.relative_to(skill_dir).as_posix()}'
+        if count > max(MAX_REFERENCE_LINES, baseline.get(key, 0)):
             findings.append(
                 _warn(
                     skill_dir,

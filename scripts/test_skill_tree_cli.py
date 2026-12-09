@@ -451,6 +451,34 @@ class TestDoctor:
 
         assert '1/4 skills linked, hooks missing' in out
 
+    @pytest.mark.parametrize(
+        ('ours', 'expected'),
+        [(True, True), (False, False)],
+        ids=['our-cli', 'same-name-other-binary'],
+    )
+    def test_on_path_means_this_skills_cli(
+        self,
+        fake_root: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        ours: bool,
+        expected: bool,
+    ) -> None:
+        bin_dir = tmp_path / 'bin'
+        bin_dir.mkdir()
+        cli_path = fake_root / 'skills' / 'backlog' / 'scripts' / 'backlog'
+        if ours:
+            (bin_dir / 'backlog').symlink_to(cli_path)
+        else:
+            (bin_dir / 'backlog').write_text('#!/bin/sh\n')
+            (bin_dir / 'backlog').chmod(0o755)
+        monkeypatch.setenv('PATH', str(bin_dir))
+
+        _, out, _ = run_cli('doctor', root=fake_root)
+
+        assert ('backlog (also on PATH)' in out) is expected
+
     def test_notices_the_hook_config(
         self,
         fake_root: Path,

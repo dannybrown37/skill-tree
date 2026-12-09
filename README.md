@@ -125,6 +125,7 @@ Each lives at `skills/<name>/` with its own `SKILL.md`, `scripts/`, and `referen
 | `grill-for-visualization` | Turn an idea into a polished coded video (product showcase or system/concept explainer) — \"make an animation of how X works\", \"visualize this for a demo\", \"grill me for a visualization\". Round-based interview about what to show, a storyboard the user approves, then a React project that renders an MP4, with the source kept editable. For stress-testing a plan with no video at the end, use skill-tree:grill-for-planning instead. |
 | `handoff` | A session needs to end or continue elsewhere — \"write a handoff\", \"I'm running low on context\", \"continue where we left off\". Writes and resumes a handoff that survives compaction. |
 | `implement` | Implement a ticket or spec — \"build this\", \"implement the next ticket\", \"start working\". TDD by default at pre-agreed seams, typechecks regularly, and presents verified work for review. Human-in-the-loop by default; pass 'autonomous' to work the full frontier with guardrails. |
+| `ios-shortcut` | Make an iOS/macOS Shortcut by writing its plist — \"make a Shortcut that…\", \"build a .shortcut file\", \"generate a Shortcuts plist\", \"automate this on my iPhone\". Covers action identifiers, variable wiring (OutputUUID / attachmentsByRange), control flow, and a checker that catches broken wiring before import. Signing needs a Mac. |
 | `node-style` | Read before writing Node, TypeScript, or JavaScript code. Covers type safety, ESLint, error handling, testing (Jest/Vitest), and package management. |
 | `owasp-review` | Review a diff or a repo for OWASP Top 10:2025 risks, or an API against the OWASP API Security Top 10 (2023) — \"check this against the OWASP Top 10\", \"OWASP review\", \"API security review\", \"any IDOR / BOLA / mass assignment / SSRF / injection here\", \"is this IAM policy too broad\". Reports each finding by 2025 category (or API1-API10 risk), severity and file:line with a concrete fix, mapping 2017/2021 names onto 2025. Tuned for Python (FastAPI/Flask, boto3), TypeScript/Node (Express/Hono, React) and AWS serverless (Lambda, API Gateway, DynamoDB, IAM, S3). Read-only. Not the red-team pass — that's skill-tree:adversarial-review. |
 | `prototype` | The user wants a throwaway prototype to answer a design question — \"sanity-check this state model\", \"try a few layouts for this page\", \"does this logic feel right\". Picks a shareable-HTML logic demo or a switchable-variant UI route based on the question, then makes sure the prototype survives as a primary source instead of rotting in main. |
@@ -165,4 +166,6 @@ runs at pre-push.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). `skills/ios-shortcut/references/` is vendored from
+[drewocarr/generate-shortcuts-skill](https://github.com/drewocarr/generate-shortcuts-skill)
+(MIT); see its [NOTICE](skills/ios-shortcut/references/NOTICE.md).

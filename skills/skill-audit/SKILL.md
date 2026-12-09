@@ -49,7 +49,8 @@ back to the default heuristic in step 3 below.
 
    When that judgement lands on "this one is allowed to be long", record it rather than
    re-deciding it every run: a `<skills-root>/.length-baseline` file of
-   `<skill>: <lines>` entries pins the accepted length. It grandfathers rather than
+   `<skill>: <lines>` entries pins the accepted length (`<skill>/references/<file>.md: <lines>`
+   does the same for a long reference, e.g. a vendored one). It grandfathers rather than
    exempts — growing past the pinned number warns again, and a skill that shrinks back
    under 150 can be dropped from the file. Keep the *reason* in the file's comments;
    an unexplained entry is indistinguishable from drift.
