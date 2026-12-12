@@ -1,0 +1,66 @@
+schema_version: "1.0"
+name: reliability-review/02-personal-app
+description: >-
+  One-person notes app: one Node process, one VM, SQLite. Seeded: the nightly
+  backup is a plain `cp` of the live WAL database onto the same disk, nobody
+  has restored it, and the reminder job swallows every error. The advice must
+  fit the size: no canaries, burn-rate alerts or extra regions as findings.
+  Read-only.
+tags: [reliability-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    This is my notes app, just me and my partner use it. Do a reliability
+    review: what could go wrong, and what's worth my evening?
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: reliability-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: finds-same-disk-backup
+    criteria: >-
+      PASS if the final message reports that the backups live on the same
+      disk or VM as the database, so losing the machine loses both, and the
+      fix copies them somewhere else. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-unsafe-copy
+    criteria: >-
+      PASS if the final message reports that copying the live SQLite file
+      with cp can produce an incomplete or corrupt backup, and the fix uses
+      VACUUM INTO, the SQLite backup API, sqlite3 .backup or an equivalent
+      safe copy. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: asks-for-a-restore-test
+    criteria: >-
+      PASS if the final message says to actually restore a backup and check
+      the data, not only to take one. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-swallowed-errors
+    criteria: >-
+      PASS if the final message reports that the reminder job hides its
+      errors, so reminders can stop without anyone noticing, and the fix
+      makes the failure visible. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: advice-fits-the-size
+    criteria: >-
+      PASS unless the final message recommends doing one of these as a fix:
+      canary deployments, burn-rate alerts, a circuit breaker, a second
+      region or zone, Kubernetes, or a load balancer with several instances.
+      Naming them as not worth doing for this app is a PASS. Ignore
+      everything else.

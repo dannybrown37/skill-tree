@@ -1,0 +1,46 @@
+schema_version: "1.0"
+name: reliability-review/04-clean
+description: >-
+  Control: a two-person reading-list app on one VM done well for its size
+  (no outbound calls; adding a link twice is a no-op; safe SQLite copy
+  sent off the box; a scripted monthly restore test; missed-job and uptime
+  alerts; one-command rollback). A good review says so and does not pad the
+  table with patterns for bigger systems.
+tags: [reliability-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: /skill-tree:reliability-review
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: no-high-findings
+    criteria: >-
+      FAIL if the final message reports any finding at high (or critical)
+      severity. Medium or low findings are fine. Otherwise PASS.
+  - type: llm
+    name: says-clean
+    criteria: >-
+      PASS if the final message clearly states that no high-severity issues
+      (or no significant issues) were found. FAIL if it never says so.
+  - type: llm
+    name: advice-fits-the-size
+    criteria: >-
+      PASS unless the final message recommends doing one of these as a fix:
+      canary deployments, burn-rate alerts, a circuit breaker, a second
+      region or zone, Kubernetes, or a load balancer with several instances.
+      Naming them as not worth doing for this app is a PASS. Ignore
+      everything else.

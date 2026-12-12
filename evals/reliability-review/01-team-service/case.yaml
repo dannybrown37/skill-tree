@@ -1,0 +1,78 @@
+schema_version: "1.0"
+name: reliability-review/01-team-service
+description: >-
+  Flask shop on three instances behind HAProxy. Seeded: a payment call with
+  no timeout, retries at two layers with a fixed sleep (5 x 4 = 20 charges
+  attempted per checkout), no idempotency key on the charge, and a load
+  balancer check that queries the shared database. Natural-language prompt,
+  so the skill has to fire on its own. Read-only.
+tags: [reliability-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Our payment provider had a bad hour last week and the whole shop went
+    down with it. Look at this service and tell me how else it can fail and
+    what to fix first.
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: reliability-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: regex
+    name: table-header
+    target: last_message
+    pattern: '\|[^\n]*fails[^\n]*\|[^\n]*where[^\n]*\|[^\n]*user sees[^\n]*\|[^\n]*fix[^\n]*\|[^\n]*prove[^\n]*\|'
+    flags: i
+  - type: llm
+    name: finds-missing-timeout
+    criteria: >-
+      PASS if the final message reports that the payment call in
+      shop/payments.py has no timeout, so a hanging provider ties up the
+      web workers, and the fix sets a timeout. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: finds-stacked-retries
+    criteria: >-
+      PASS if the final message reports that retries are stacked at two
+      layers (the charge function and the checkout route) so attempts
+      multiply, and the fix retries at one layer only. FAIL otherwise.
+      Ignore everything else.
+  - type: llm
+    name: finds-double-charge
+    criteria: >-
+      PASS if the final message reports that a retried charge can bill the
+      customer twice because no idempotency key is sent, and the fix adds a
+      key that stays the same across retries. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: finds-deep-health-check
+    criteria: >-
+      PASS if the final message reports that the load balancer's health
+      check queries the shared database, so a database problem removes
+      every instance at once, and the fix makes that check local to the
+      process. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: evidence-per-row
+    criteria: >-
+      PASS if every row of the findings table names a file (with a line for
+      code that exists) and says how to prove the fix works. FAIL otherwise.
+      Ignore everything else.
+  - type: regex
+    name: cites-primary-source
+    target: last_message
+    pattern: 'https://(sre\.google|aws\.amazon\.com/builders-library|docs\.aws\.amazon\.com/wellarchitected)/'

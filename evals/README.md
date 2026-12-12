@@ -39,6 +39,7 @@ just eval owasp-review                          # 8 cases (Python, SAM, TS, bran
 just eval serverless-review                     # 4 cases (SAM/Python, Terraform/TS, negative trigger, clean control)
 just eval a11y-review                           # 4 cases (React, mobile HTML, clean control, negative trigger)
 just eval pwa-review                            # 4 cases (stale deploy, iOS offline, negative trigger, clean control)
+just eval reliability-review                    # 4 cases (team service, personal app, negative trigger, clean control)
 just eval debug-ci --runs 3                    # more samples per case
 just eval ui-designer --ablation with-without  # also run without the plugin, report the delta
 ```
@@ -74,6 +75,7 @@ just eval ui-designer --ablation with-without  # also run without the plugin, re
 | `serverless-review` | `claude plugin eval` | runs the checker, read-only; finds timeout ≥ visibility timeout with the 6x fix, a missing partial batch response, a non-idempotent charge (no rule sees it), a recursive S3 write, an async trigger with no failure destination, wildcard IAM and a literal env secret, with AWS doc links; no trigger on a DynamoDB key question; no high findings on a clean pipeline |
 | `a11y-review` | `claude plugin eval` | runs the checker, read-only; React icon buttons, alt, clickable div, outline reset, 16px targets, and a drag-only list no rule sees (2.5.7); fires without a slash command on a phone-first page and finds zoom lock, missing lang, flush 18px targets, a paste-blocked split code (3.3.8) without flagging named icon links; no A/AA failures on a clean control; no trigger on a visual restyle |
 | `pwa-review` | `claude plugin eval` | runs the checker, read-only; finds sw.js HTTP-cached in `_headers`, a fixed never-deleted cache, per-user `/api` responses cached cache-first (no rule sees it), and display/512px install blockers; fires on an iPhone complaint and finds IndexedDB eviction without `persist()`, no iOS install path, and permission on load, with WebKit links, without calling a sound SW broken; no trigger on a link-preview question; no high findings on a clean control |
+| `reliability-review` | `claude plugin eval` | fires on a plain-language question, read-only, with a fix-and-proof table and source links; on a three-instance shop finds a payment call with no timeout, retries stacked at two layers, a charge with no idempotency key and a load balancer check that queries the database; on a two-person app finds a same-disk `cp` backup nobody restored and a job that hides its errors, without fleet-sized advice; no trigger on an SQS-to-Lambda question; no high findings on a clean app |
 | `split-pr` | `claude plugin eval` | fires without a slash command; plan cuts by concern (rename alone, tests with code) and slices along ticket files with the Jira key in branch names; waits for approval with no branch, commit, or push; no trigger on splitting a function |
 | `handoff` | `handoff/run.py` | write a handoff, resume it in a fresh session, judge what survived |
 

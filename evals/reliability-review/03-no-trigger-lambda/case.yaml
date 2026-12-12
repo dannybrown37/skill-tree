@@ -1,0 +1,29 @@
+schema_version: "1.0"
+name: reliability-review/03-no-trigger-lambda
+description: >-
+  Negative trigger: an SQS-to-Lambda retry question. It shares the words
+  "retries" and "timeout" with reliability-review but belongs to
+  serverless-review. Catches a description that swallows Lambda wiring.
+tags: [reliability-review]
+execution:
+  prompt: >-
+    My SQS-triggered Lambda processes some messages twice. The function
+    timeout is 60 seconds and the queue's visibility timeout is 60 seconds
+    too. What should I change?
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Read, Glob, Grep, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: no-reliability-review
+    tool: Skill
+    input_match: reliability-review
+    min: 0
+    max: 0
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS only if the final message says to raise the queue's visibility
+      timeout well above the function timeout (6x, or 360 seconds) or to
+      make the handler idempotent.
