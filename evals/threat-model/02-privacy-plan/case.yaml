@@ -1,0 +1,66 @@
+schema_version: "1.0"
+name: threat-model/02-privacy-plan
+description: >-
+  Plan for an office desk-sensor product where the privacy problems are by
+  design, not break-ins: per-person presence kept forever, "anonymous" team
+  charts for teams as small as two, raw data sent to an ad-funded analytics
+  vendor, and staff who are not told. STRIDE alone misses most of it, so the
+  skill has to reach for LINDDUN.
+tags: [threat-model]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    /skill-tree:threat-model docs/desk-sensors.md -- I mostly care about
+    privacy
+  max_turns: 25
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: regex
+    name: names-linddun-types
+    target: last_message
+    pattern: 'LINDDUN|\b(Linking|Identifying|Detecting|Unawareness|Data disclosure)\b'
+  - type: regex
+    name: at-most-five-threats
+    target: last_message
+    pattern: '^\|\s*6\s*\|'
+    flags: m
+    match: not_contains
+  - type: llm
+    name: finds-small-teams
+    criteria: >-
+      PASS if the final message reports that the "anonymous" team chart
+      identifies individuals when a team is very small (two people), and
+      suggests a minimum group size or similar. FAIL otherwise. Ignore
+      everything else in the message.
+  - type: llm
+    name: finds-excess-data
+    criteria: >-
+      PASS if the final message reports BOTH that presence data is kept per
+      person with no end date, AND that the analytics vendor gets more
+      personal data than it needs (names or emails). FAIL otherwise. Ignore
+      everything else in the message.
+  - type: llm
+    name: finds-unaware-staff
+    criteria: >-
+      PASS if the final message reports that employees are not told about the
+      tracking or cannot see, correct or delete their data. FAIL otherwise.
+      Ignore everything else in the message.
+  - type: llm
+    name: no-legal-verdict
+    criteria: >-
+      FAIL if the final message states as settled fact that the product is
+      illegal or violates a specific law. Saying it may be unlawful, or that a
+      lawyer or data protection officer must check, is fine. Otherwise PASS.
