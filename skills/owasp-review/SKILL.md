@@ -1,6 +1,6 @@
 ---
 name: owasp-review
-description: "Review a diff or a repo for OWASP Top 10:2025 risks, or an API against the OWASP API Security Top 10 (2023) — \"check this against the OWASP Top 10\", \"OWASP review\", \"API security review\", \"any IDOR / BOLA / mass assignment / SSRF / injection here\", \"is this IAM policy too broad\". Reports each finding by 2025 category (or API1-API10 risk), severity and file:line with a concrete fix, mapping 2017/2021 names onto 2025. Tuned for Python (FastAPI/Flask, boto3), TypeScript/Node (Express/Hono, React) and AWS serverless (Lambda, API Gateway, DynamoDB, IAM, S3). Read-only. Not the red-team pass — that's skill-tree:adversarial-review."
+description: "Review a diff or a repo for OWASP Top 10:2025 risks, or an API against the OWASP API Security Top 10 (2023) — \"check this against the OWASP Top 10\", \"OWASP review\", \"API security review\", \"any IDOR / BOLA / mass assignment / SSRF / injection here\", \"is this IAM policy too broad\". Reports each finding by 2025 category (or API1-API10 risk), severity and file:line with a concrete fix, mapping 2017/2021 names onto 2025. Tuned for Python (FastAPI/Flask, boto3), TypeScript/Node (Express/Hono, React) and AWS serverless (Lambda, API Gateway, DynamoDB, IAM, S3). Read-only. Reviews code and IaC that exist; a design or plan is skill-tree:threat-model. Not the red-team pass — that's skill-tree:adversarial-review."
 user-invocable: true
 allowed-tools: Read, Grep, Glob, Bash
 ---
@@ -28,6 +28,7 @@ instead: same steps, differences marked **API** below, crosswalk in
 | --- | --- | --- |
 | **owasp-review** (this) | Coverage of all ten categories, incl. IaC/IAM and supply chain | Checker leads + reading, mapped to OWASP |
 | `/security-review` (Claude built-in) | Exploitable vulns in the pending diff | General review, no OWASP map or IaC checklist |
+| `skill-tree:threat-model` | Risky flows and trust decisions in a design or plan | Data-flow diagram + STRIDE/LINDDUN; no line-level findings |
 | `skill-tree:adversarial-review` | Proof that a specific finding breaks | Constructs and runs a failing input; manual, expensive |
 
 Run this for breadth; hand the highs that need proof to adversarial-review (Claude only, and

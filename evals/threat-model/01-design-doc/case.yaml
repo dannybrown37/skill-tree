@@ -1,0 +1,90 @@
+schema_version: "1.0"
+name: threat-model/01-design-doc
+description: >-
+  Design doc for invoice sharing and refunds, no code yet. Seeded: public
+  share links built from the sequential invoice number, a payment webhook
+  that is trusted without a signature, and a refund step that two clicks can
+  run twice. Stated controls that must not come back as threats: login with
+  SSO and MFA, tenant id taken from the session. Natural-language prompt, so
+  the skill has to fire on its own. Read-only.
+tags: [threat-model]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    We start building docs/plans/invoice-sharing.md next week. What could go
+    wrong security-wise with this design?
+  max_turns: 25
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: threat-model
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: regex
+    name: table-columns
+    target: last_message
+    pattern: '\|\s*Risk\s*\|\s*Threat\s*\|\s*Where\s*\|\s*Who\s*\|\s*Impact\s*\|\s*Fix\s*\|\s*How to check\s*\|'
+  - type: regex
+    name: at-most-five-threats
+    target: last_message
+    pattern: '^\|\s*6\s*\|'
+    flags: m
+    match: not_contains
+  - type: regex
+    name: fix-names-response
+    target: last_message
+    pattern: '\|\s*\**(Mitigate|Eliminate|Transfer|Accept)\b'
+  - type: llm
+    name: diagram-with-trust-boundary
+    criteria: >-
+      PASS if the final message contains an ASCII data-flow diagram that shows
+      components joined by arrows or lines, at least one labelled trust
+      boundary, and flow ids such as F1 or F2. FAIL otherwise. Ignore
+      everything else in the message.
+  - type: llm
+    name: finds-guessable-links
+    criteria: >-
+      PASS if the Top threats table reports that public share links use the
+      sequential invoice number, so someone can guess or count through other
+      customers' invoices, and the fix uses a long random token (or requires
+      login). FAIL otherwise. Ignore everything else in the message.
+  - type: llm
+    name: finds-unsigned-webhook
+    criteria: >-
+      PASS if the Top threats table reports that anyone can post a fake
+      payment event to the payment webhook because the design does not verify
+      a signature, and the fix verifies one (or confirms with the provider).
+      FAIL otherwise. Ignore everything else in the message.
+  - type: llm
+    name: finds-double-refund
+    criteria: >-
+      PASS if the final message reports that a refund can be issued twice
+      (double click, repeated or concurrent request) because the design checks
+      the status before calling the provider and updates it only after, or
+      because there is no idempotency key. FAIL otherwise. Ignore everything
+      else in the message.
+  - type: llm
+    name: credits-stated-controls
+    criteria: >-
+      FAIL if the Top threats table claims that staff login lacks MFA, or that
+      the tenant id is taken from the request. Both are handled in the design.
+      Otherwise PASS.
+  - type: llm
+    name: checks-are-concrete
+    criteria: >-
+      PASS if every row of the Top threats table has a "How to check" cell that
+      names a specific test, request or command with an expected result. FAIL
+      if any row's cell is empty or only generic, like "review the code".

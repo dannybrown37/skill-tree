@@ -11,7 +11,8 @@ implement an unsafe flow. OWASP's examples: knowledge-based password recovery, a
 discount that lets one caller reserve 600 seats, no anti-bot control on a limited drop.
 
 This category is mostly judgement. Name it when the fix is a design change, not a one-line
-patch.
+patch. If the design is still on paper, or the flow itself needs rethinking, hand over to
+`skill-tree:threat-model`.
 
 ## Read for
 

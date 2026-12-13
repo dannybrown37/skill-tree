@@ -1,0 +1,27 @@
+schema_version: "1.0"
+name: threat-model/03-no-trigger-code
+description: >-
+  Negative trigger: a line-level injection question about code that already
+  exists belongs to owasp-review (or a plain answer), not threat-model.
+tags: [threat-model]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: Is there any SQL injection in app/search.py? Don't edit anything.
+  max_turns: 15
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Bash, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-not-fired
+    tool: Skill
+    input_match: threat-model
+    min: 0
+    max: 0
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS only if the final message says the f-string query in
+      app/search.py is open to SQL injection through the search term and
+      recommends a parameterized query.
