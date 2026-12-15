@@ -16,3 +16,5 @@ credentials.*
 
 # Eval pilot results
 evals/results/
+.venv/
+.coverage
