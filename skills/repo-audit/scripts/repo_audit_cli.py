@@ -232,9 +232,10 @@ def _pyproject(directory: Path) -> dict[str, object]:
     """Parsed pyproject, or empty if absent or malformed."""
     path = directory / 'pyproject.toml'
     try:
-        return tomllib.loads(path.read_text(encoding='utf-8'))
+        parsed = tomllib.loads(path.read_text(encoding='utf-8'))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return {}
+    return dict[str, object](parsed)
 
 
 def _missing(text: str, hooks: Iterable[str]) -> list[str]:
@@ -477,7 +478,7 @@ def check_typecheck_config(root: Path, stack: Stack) -> CheckResult:
         except (ValueError, AttributeError):
             problems.append('tsconfig.json is not parseable JSON')
         else:
-            if not strict:
+            if strict is not True:
                 problems.append(
                     'tsconfig.json does not set strict: true '
                     '(directly or through extends)',
@@ -1207,7 +1208,9 @@ def _required_checks(
     """Whether merges wait on CI; False if unprotected, None if unknowable."""
     classic: dict[str, object] = {}
     if protection.returncode == 0:
-        classic = json.loads(protection.stdout)
+        parsed: object = json.loads(protection.stdout)
+        if isinstance(parsed, dict):
+            classic = {str(key): value for key, value in parsed.items()}
     # 404: no classic protection. 403: a plan without classic protection on
     # private repos -- rulesets may still cover it.
     elif not re.search(r'HTTP 40[34]', protection.stderr):

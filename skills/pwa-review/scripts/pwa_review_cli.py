@@ -761,7 +761,7 @@ def _manifest_hits(
     try:
         data = json.loads(text.removeprefix('\ufeff'))
     except ValueError as error:
-        lineno = getattr(error, 'lineno', 1)
+        lineno = error.lineno if isinstance(error, json.JSONDecodeError) else 1
         yield 'MANIFEST-INVALID', min(lineno, max(len(lines), 1)) - 1
         return
     if not isinstance(data, dict):

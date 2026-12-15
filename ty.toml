@@ -10,3 +10,6 @@ exclude = ["**/test_*.py", "**/conftest.py"]
 # installed for a bare `uv run --with ty ty check`.
 [analysis]
 allowed-unresolved-imports = ["yaml"]
+
+[rules]
+all = "error"

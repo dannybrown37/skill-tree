@@ -317,7 +317,7 @@ FAILING_CONCLUSIONS = frozenset({'failure', 'timed_out', 'startup_failure'})
 
 
 def _repo_args(repo: str | None) -> list[str]:
-    return ['-R', repo] if repo else []
+    return ['-R', repo] if repo is not None and repo else []
 
 
 def failing_runs(

@@ -554,7 +554,7 @@ def _recursion_hits(model: Model) -> Iterator[Hit]:
 def _shared_role_hits(model: Model) -> Iterator[Hit]:
     roles: dict[str, list[Function]] = {}
     for function in model.functions.values():
-        if function.role:
+        if function.role is not None and function.role:
             roles.setdefault(function.role, []).append(function)
     for shared in roles.values():
         for function in shared[1:]:
@@ -619,7 +619,7 @@ def _ref(text: str) -> str | None:
     match = REF.search(text)
     if not match:
         return None
-    return next(group for group in match.groups() if group)
+    return str(next(group for group in match.groups() if group))
 
 
 def _ref_near(lines: Sequence[str], index: int) -> str | None:
@@ -629,14 +629,14 @@ def _ref_near(lines: Sequence[str], index: int) -> str | None:
     must not borrow one from the next property.
     """
     name = _ref(lines[index])
-    if name:
+    if name is not None and name:
         return name
     _, _, value = lines[index].partition(':')
     if value.strip() not in {'', '{', '['}:
         return None
     for row in range(index + 1, min(len(lines), index + 3)):
         name = _ref(lines[row])
-        if name:
+        if name is not None and name:
             return name
     return None
 
@@ -759,14 +759,14 @@ def _cfn_queue(res: Block, name: str, ctx: CfnContext) -> None:
 
 def _cfn_invoke_config(res: Block, _name: str, ctx: CfnContext) -> None:
     target = res.ref(_key('FunctionName'))
-    if target and res.has(r'\bOnFailure\b'):
+    if target is not None and target and res.has(r'\bOnFailure\b'):
         ctx.model.covered_functions.add(target)
 
 
 def _cfn_permission(res: Block, _name: str, ctx: CfnContext) -> None:
     principal = res.find(ASYNC_PRINCIPALS)
     target = res.ref(_key('FunctionName'))
-    if principal and target:
+    if principal and target is not None and target:
         ctx.model.async_triggers.append(
             AsyncTrigger(res.path, principal[0] + 1, target),
         )
@@ -854,7 +854,7 @@ def _sam_event(
         )
     bucket = event.find(_key('Bucket')) if kind == 'S3' else None
     name = _ref_near(event.lines, bucket[0]) if bucket else None
-    if bucket and name:
+    if bucket and name is not None and name:
         ctx.model.s3_triggers.append(
             S3Trigger(
                 event.path,
@@ -954,7 +954,7 @@ def _tf_attr(name: str) -> re.Pattern[str]:
 
 def _tf_ref(block: Block, attribute: str, target: str) -> str | None:
     match = re.search(rf'{attribute}\s*=\s*{target}', block.text, re.MULTILINE)
-    return match.group(1) if match else None
+    return str(match.group(1)) if match else None
 
 
 def _tf_queue(block: Block, name: str, model: Model) -> None:
@@ -971,7 +971,7 @@ def _tf_queue(block: Block, name: str, model: Model) -> None:
 
 def _tf_redrive(block: Block, _name: str, model: Model) -> None:
     queue = _tf_ref(block, 'queue_url', r'aws_sqs_queue\.([\w-]+)')
-    if queue:
+    if queue is not None and queue:
         model.redriven_queues.add(queue)
 
 
@@ -1009,14 +1009,14 @@ def _tf_mapping(block: Block, _name: str, model: Model) -> None:
 
 def _tf_invoke_config(block: Block, _name: str, model: Model) -> None:
     target = _tf_ref(block, 'function_name', TF_FUNCTION_REF)
-    if target and block.has(r'\bon_failure\b'):
+    if target is not None and target and block.has(r'\bon_failure\b'):
         model.covered_functions.add(target)
 
 
 def _tf_permission(block: Block, _name: str, model: Model) -> None:
     principal = block.find(ASYNC_PRINCIPALS)
     target = _tf_ref(block, 'function_name', TF_FUNCTION_REF)
-    if principal and target:
+    if principal and target is not None and target:
         model.async_triggers.append(
             AsyncTrigger(block.path, principal[0] + 1, target),
         )
@@ -1024,7 +1024,7 @@ def _tf_permission(block: Block, _name: str, model: Model) -> None:
 
 def _tf_notification(block: Block, _name: str, model: Model) -> None:
     bucket = _tf_ref(block, r'^\s*bucket', r'aws_s3_bucket\.([\w-]+)')
-    if not bucket:
+    if bucket is None or not bucket:
         return
     filtered = block.has(r'\bfilter_(?:prefix|suffix)\b')
     for match in re.finditer(
@@ -1337,7 +1337,7 @@ def _key_values(
     if rest.startswith('[') and ']' in rest:
         yield index, rest[: rest.index(']') + 1]
     elif rest and rest != '[':
-        yield index, re.split(r'[,}]', rest, maxsplit=1)[0]
+        yield index, str(re.split(r'[,}]', rest, maxsplit=1)[0])
     else:
         for row in range(index + 1, block_end(lines, index)):
             yield row, lines[row]
@@ -1424,7 +1424,7 @@ def _secret_hits(
             if not SECRET_NAME.search(name) or SAFE_NAME_SUFFIX.search(name):
                 continue
             rule = _secret_rule(value, code=code)
-            if rule:
+            if rule is not None and rule:
                 yield rule, row
 
 
@@ -1643,7 +1643,9 @@ def _model_findings(
                 hit.path,
                 hit.line,
                 text,
-                note=FILTERED_NOTE if hit.severity else '',
+                note=FILTERED_NOTE
+                if hit.severity is not None and hit.severity
+                else '',
                 severity=hit.severity,
             ),
         )

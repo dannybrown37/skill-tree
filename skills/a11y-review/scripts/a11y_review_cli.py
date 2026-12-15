@@ -854,13 +854,13 @@ SIZE_DECL = _c(
 def _css_blocks(text: str) -> Iterator[tuple[str, str, int, int]]:
     """Innermost `selector { body }` blocks: selector, body, offsets."""
     for match in CSS_BLOCK.finditer(text):
-        selector = match.group(1)
-        trimmed = re.split(r'[;]', selector)[-1]
+        selector = str(match.group(1))
+        trimmed = selector.rsplit(';', 1)[-1]
         sel_offset = match.start(1) + len(selector) - len(trimmed)
         lead = len(trimmed) - len(trimmed.lstrip())
         yield (
             trimmed.strip(),
-            match.group(2),
+            str(match.group(2)),
             sel_offset + lead,
             match.start(2),
         )
@@ -899,8 +899,9 @@ def _outline_hits(text: str) -> Iterator[Hit]:
             continue
         # A border or background in a non-focus rule shows all the time,
         # so it says nothing about where focus is.
-        replaced_here = 'focus' in selector.lower() and (
-            FOCUS_REPLACEMENT.search(body)
+        replaced_here = (
+            'focus' in selector.lower()
+            and FOCUS_REPLACEMENT.search(body) is not None
         )
         if replaced_here or '*' in covered:
             continue
@@ -959,7 +960,7 @@ def _style_sheets(text: str) -> Iterator[str]:
     """Each <style> element's CSS, padded so offsets match the file."""
     for match in STYLE_ELEMENT.finditer(text):
         before = re.sub(r'[^\n]', ' ', text[: match.start(2)])
-        yield before + match.group(2)
+        yield before + str(match.group(2))
 
 
 # --- scripts and manifests -------------------------------------------------

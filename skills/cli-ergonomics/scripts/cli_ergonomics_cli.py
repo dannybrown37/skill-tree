@@ -182,7 +182,7 @@ def sources_for(entrypoint: Path) -> list[Path]:
     if not entrypoint.is_file():
         return []
     sources = [entrypoint]
-    for name in dict.fromkeys(SIBLING_RE.findall(_read(entrypoint))):
+    for name in dict.fromkeys(map(str, SIBLING_RE.findall(_read(entrypoint)))):
         sibling = entrypoint.parent / name
         if sibling.is_file() and sibling != entrypoint:
             sources.append(sibling)

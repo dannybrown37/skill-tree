@@ -310,7 +310,7 @@ def check_length(skill_dir: Path, text: str) -> list[Finding]:
     if lines > allowed:
         over = (
             f'its accepted baseline of {accepted}'
-            if accepted and accepted > MAX_SKILL_LINES
+            if accepted is not None and accepted > MAX_SKILL_LINES
             else str(MAX_SKILL_LINES)
         )
         findings.append(
@@ -382,7 +382,7 @@ def check_placement(skill_dir: Path) -> list[Finding]:
 def referenced_paths(body: str) -> list[str]:
     """Backticked tokens that claim a file exists in this repo."""
     found = []
-    for raw in BACKTICKED_RE.findall(body):
+    for raw in map(str, BACKTICKED_RE.findall(body)):
         token = raw.strip().rstrip('.,:;)').lstrip('(')
         if UNCHECKABLE_RE.search(token) or not PATHISH_RE.match(token):
             continue

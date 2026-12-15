@@ -235,7 +235,7 @@ def _str_list(value: object, what: str) -> tuple[str, ...]:
     ):
         msg = f'{what} must be a list of strings'
         raise FlowError(msg)
-    return tuple(value)
+    return tuple(str(v) for v in value)
 
 
 def _positive_int(value: object, what: str) -> int:
@@ -381,7 +381,7 @@ def check_flow(flow: Flow, skills: dict[str, Path]) -> list[str]:
             for item in step.inputs
             if item not in produced
         ]
-        if step.out:
+        if step.out is not None and step.out:
             produced.add(step.out)
     return problems
 
@@ -416,7 +416,7 @@ class CopilotHost:
 
     def _flags(self, options: RunOptions) -> list[str]:
         flags: list[str] = []
-        if options.model:
+        if options.model is not None and options.model:
             flags += ['--model', options.model]
         for tool in options.allow_tools:
             flags += ['--allow-tool', tool]
@@ -555,7 +555,7 @@ class ClaudeHost:
 
     def _flags(self, options: RunOptions) -> list[str]:
         flags: list[str] = []
-        if options.model:
+        if options.model is not None and options.model:
             flags += ['--model', options.model]
         if options.allow_all:
             flags += ['--permission-mode', 'bypassPermissions']
@@ -631,7 +631,7 @@ def build_prompt(
     if step.inputs:
         lines += ['', 'Input files (read them first):']
         lines += [f'- {run_dir / item}' for item in step.inputs]
-    if step.out:
+    if step.out is not None and step.out:
         lines += [
             '',
             f'Write your output to: {run_dir / step.out}',
@@ -799,7 +799,11 @@ class _Run:
             print(' (interactive)', flush=True)
             code = self.host.run_interactive(prompt, self.options(step))
         elapsed = time.monotonic() - started
-        out = self.run_dir / step.out if step.out else None
+        out = (
+            self.run_dir / step.out
+            if step.out is not None and step.out
+            else None
+        )
         ok = code == 0 and (
             out is None or (out.exists() and out.stat().st_size > 0)
         )
@@ -813,7 +817,7 @@ class _Run:
         return False
 
     def open_editor(self, step: Step) -> None:
-        if not step.out:
+        if step.out is None or not step.out:
             print('   this step has no output file to edit')
             return
         editor = os.environ.get('EDITOR') or os.environ.get('VISUAL') or 'vi'
@@ -830,7 +834,11 @@ class _Run:
                 'awaiting-approval',
                 f'{step.id} needs approval (no TTY)',
             )
-        target = self.run_dir / step.out if step.out else self.run_dir
+        target = (
+            self.run_dir / step.out
+            if step.out is not None and step.out
+            else self.run_dir
+        )
         while True:
             answer = (
                 self.gate.ask(
@@ -938,7 +946,7 @@ def default_layers(cwd: Path) -> Layers:
 
 
 def _stdin_is_tty() -> bool:
-    return sys.stdin.isatty()
+    return bool(sys.stdin.isatty())
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -1038,7 +1046,7 @@ def _main(args: argparse.Namespace) -> int:
         return 0
 
     resume = args.resume or ('latest' if args.start_from else None)
-    if resume:
+    if resume is not None and resume:
         run_dir = _resume_dir(layers.repo, resume)
         state = read_state(run_dir)
         flow = load_flow(args.flow or state.get('flow_arg'), layers)

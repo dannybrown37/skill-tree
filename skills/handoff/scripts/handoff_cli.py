@@ -80,7 +80,7 @@ class ProjectStatus:
             'status': self.status,
             'backlog_count': self.backlog_count,
         }
-        if self.branches:
+        if self.branches is not None and self.branches:
             result['branches'] = [
                 {
                     'branch': b.branch,
@@ -248,7 +248,7 @@ def handoff_dir(
     explicit path is always the last word. The branch is detected from the
     repo and appended as a sanitized subdirectory.
     """
-    if os.environ.get('HANDOFF_DIR'):
+    if os.environ.get('HANDOFF_DIR', ''):
         return Path(os.environ['HANDOFF_DIR']).expanduser()
 
     if repo is not None:
@@ -464,7 +464,7 @@ def parse_status(text: str) -> str | None:
 def parse_anchor_commit(text: str) -> str | None:
     """Extract the HEAD commit hash from the ``## Anchor`` section."""
     match = ANCHOR_COMMIT_PATTERN.search(text)
-    return match.group(1) if match else None
+    return str(match.group(1)) if match else None
 
 
 def _head_has_advanced(repo: Path, anchor_commit: str) -> bool:
@@ -567,7 +567,7 @@ def _branch_status(directory: Path, project: Path) -> BranchStatus:
         status = parse_status(text) or STATUS_UNSET
         if status == AWAITING_REVIEW:
             anchor = parse_anchor_commit(text)
-            if anchor and _head_has_advanced(project, anchor):
+            if anchor is not None and _head_has_advanced(project, anchor):
                 status = REVIEWED
     else:
         status = NO_CURRENT
@@ -635,7 +635,7 @@ def _render_status_table(reports: list[ProjectStatus]) -> str:
     headers = ('PROJECT', 'BRANCH', 'STATUS', 'BACKLOG')
     rows: list[tuple[str, ...]] = []
     for report in reports:
-        if report.branches:
+        if report.branches is not None and report.branches:
             for branch in report.branches:
                 rows.append(
                     (

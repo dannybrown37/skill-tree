@@ -144,7 +144,7 @@ def key_attributes(key_schema: object) -> tuple[str, ...]:
         if not isinstance(element, dict):
             continue
         name = coerce_str(element.get('AttributeName'))
-        if name:
+        if name is not None and name:
             by_type[str(element.get('KeyType', 'HASH'))] = name
     return tuple(
         by_type[key_type]
@@ -263,8 +263,8 @@ def tf_resources(module: object) -> list[dict[str, object]]:
     """Flatten a `terraform show -json` module tree."""
     if not isinstance(module, dict):
         return []
-    found = [
-        resource
+    found: list[dict[str, object]] = [
+        {str(key): value for key, value in resource.items()}
         for resource in module.get('resources', [])
         if isinstance(resource, dict)
     ]
@@ -291,7 +291,7 @@ def tf_index(raw: object) -> Index | None:
                 coerce_str(raw.get('hash_key')),
                 coerce_str(raw.get('range_key')),
             )
-            if attribute
+            if attribute is not None and attribute
         ),
         read_capacity=coerce_int(raw.get('read_capacity')),
         write_capacity=coerce_int(raw.get('write_capacity')),
@@ -339,7 +339,7 @@ def tf_table(
                 coerce_str(values.get('hash_key')),
                 coerce_str(values.get('range_key')),
             )
-            if attribute
+            if attribute is not None and attribute
         ),
         global_secondary_indexes=tf_indexes(
             values.get('global_secondary_index'),
@@ -937,7 +937,11 @@ def check_backups(tables: list[Table]) -> list[CheckResult]:
 
 def check_streams(tables: list[Table]) -> list[CheckResult]:
     """Streams are one of the six cost sources, and widen with the item."""
-    streaming = [table for table in tables if table.stream_view_type]
+    streaming = [
+        table
+        for table in tables
+        if table.stream_view_type is not None and table.stream_view_type
+    ]
     if not streaming:
         return [
             result(STREAMS, Status.NA, 'No table declares a stream.'),
