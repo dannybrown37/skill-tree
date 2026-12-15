@@ -399,7 +399,7 @@ def _sub_cli_completions(cli: Path, rest: list[str]) -> list[str]:
     if typed:
         text = _help_text([str(cli), typed[0]])
 
-    candidates = sorted(set(_FLAG.findall(text)))
+    candidates = sorted({str(flag) for flag in _FLAG.findall(text)})
     if len(rest) == 1:
         candidates = [*subcommands, *candidates]
     return candidates
@@ -407,7 +407,7 @@ def _sub_cli_completions(cli: Path, rest: list[str]) -> list[str]:
 
 def _subcommands(help_text: str) -> list[str]:
     match = _SUBCOMMANDS.search(help_text)
-    return match.group(1).split(',') if match else []
+    return str(match.group(1)).split(',') if match else []
 
 
 def _help_text(command: list[str]) -> str:
@@ -513,7 +513,7 @@ def version(root: Path) -> str:
 def resolve_root(root: Path | None) -> Path:
     if root is not None:
         return root
-    override = os.environ.get('SKILL_TREE_ROOT')
+    override = os.environ.get('SKILL_TREE_ROOT', '')
     if override:
         return Path(override)
     return Path(__file__).resolve().parent.parent

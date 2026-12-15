@@ -18,6 +18,16 @@ from dataclasses import dataclass, field
 from enum import Enum
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import TypeVar
+
+if sys.version_info >= (3, 12):
+    from typing import override
+else:
+    _F = TypeVar('_F')
+
+    def override(method: _F) -> _F:
+        return method
+
 
 HTML_SUFFIXES = frozenset({'.html', '.htm'})
 
@@ -141,6 +151,7 @@ class _HeadParser(HTMLParser):
         self._in_head = True
         self._in_title = False
 
+    @override
     def handle_starttag(
         self,
         tag: str,
@@ -158,21 +169,23 @@ class _HeadParser(HTMLParser):
         elif tag == 'title' and self._in_head:
             self._in_title = True
         elif tag == 'meta':
-            key = values.get('name') or values.get('property')
+            key = values.get('name', '') or values.get('property', '')
             if key:
                 self.head.meta[key] = values.get('content', '')
         elif tag == 'link':
-            href = values.get('href')
+            href = values.get('href', '')
             if href:
                 for rel in values.get('rel', '').split():
                     self.head.links.setdefault(rel.lower(), []).append(href)
 
+    @override
     def handle_endtag(self, tag: str) -> None:
         if tag == 'title':
             self._in_title = False
         elif tag == 'head':
             self._in_head = False
 
+    @override
     def handle_data(self, data: str) -> None:
         if self._in_title:
             self.title_parts.append(data)
@@ -258,7 +271,7 @@ def check_titles_and_descriptions(pages: list[Page]) -> CheckResult:
     by_title: dict[str, list[Path]] = defaultdict(list)
 
     for page in pages:
-        if page.head.title:
+        if page.head.title is not None and page.head.title:
             by_title[page.head.title].append(page.path)
         else:
             problems.append(f'{page.path}: no <title>')
@@ -330,7 +343,7 @@ def check_share_card(pages: list[Page]) -> CheckResult:
 
     problems: list[str] = []
     for page in pages:
-        missing = [key for key in CARD_META if not page.head.meta.get(key)]
+        missing = [key for key in CARD_META if not page.head.meta.get(key, '')]
         if missing:
             problems.append(f'{page.path}: missing {", ".join(missing)}')
 

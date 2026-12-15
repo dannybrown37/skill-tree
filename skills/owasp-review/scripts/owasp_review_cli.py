@@ -1192,7 +1192,7 @@ def file_kinds(path: Path) -> frozenset[str]:
     name = path.name
     suffix = path.suffix.lower()
     by_suffix = SUFFIX_KINDS.get(suffix)
-    if by_suffix:
+    if by_suffix is not None and by_suffix:
         return by_suffix
     if name.startswith('Dockerfile'):
         return frozenset({SHELL})
@@ -1302,8 +1302,8 @@ def _iam_context_hits(lines: list[str]) -> Iterator[tuple[str, int]]:
             None if in_list and LIST_ITEM.match(line) else KEY_LINE.match(line)
         )
         if key_match:
-            key = key_match.group(1).lower()
-            rest = key_match.group(2).strip()
+            key = str(key_match.group(1)).lower()
+            rest = str(key_match.group(2)).strip()
             context = key if rest in {'', '['} else None
             in_actions = key in ACTION_KEYS
         else:
@@ -1892,7 +1892,7 @@ def _group_of(finding: Finding, *, by_api: bool) -> str:
 
 def _heading(group: str) -> str:
     url = API_URLS.get(group)
-    return f'{group}  {url}' if url else group
+    return f'{group}  {url}' if url is not None and url else group
 
 
 def render(report: Report, *, by_api: bool = False) -> str:

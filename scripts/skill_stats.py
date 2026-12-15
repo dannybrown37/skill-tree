@@ -29,6 +29,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_skill_structure import find_skill_dirs, parse_frontmatter
@@ -90,7 +91,7 @@ class Report:
 
 
 def transcripts_dir() -> Path:
-    config = os.environ.get('CLAUDE_CONFIG_DIR')
+    config = os.environ.get('CLAUDE_CONFIG_DIR', '')
     base = Path(config) if config else Path.home() / '.claude'
     return base / 'projects'
 
@@ -100,7 +101,7 @@ def slash_skill(text: str) -> str | None:
     match = SLASH_SKILL.match(text)
     if match is None:
         return None
-    return match.group(1).strip().lstrip('/') or None
+    return str(match.group(1)).strip().lstrip('/') or None
 
 
 def parse_stamp(raw: object) -> datetime | None:
@@ -113,7 +114,7 @@ def parse_stamp(raw: object) -> datetime | None:
     return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
-def blocks(content: object) -> list[dict]:
+def blocks(content: object) -> list[dict[str, Any]]:
     if not isinstance(content, list):
         return []
     return [block for block in content if isinstance(block, dict)]
@@ -129,7 +130,7 @@ def plain_text(content: object) -> str:
     )
 
 
-def load_outcome(tool_result: dict) -> str:
+def load_outcome(tool_result: dict[str, Any]) -> str:
     if not tool_result.get('is_error'):
         return LOADED
     message = plain_text(tool_result.get('content'))
@@ -174,7 +175,7 @@ class TranscriptScan:
         if isinstance(record, dict):
             self.take(record)
 
-    def take(self, record: dict) -> None:
+    def take(self, record: dict[str, Any]) -> None:
         message = record.get('message')
         content = message.get('content') if isinstance(message, dict) else None
         when = parse_stamp(record.get('timestamp'))
@@ -187,7 +188,7 @@ class TranscriptScan:
         elif record.get('type') == 'user':
             self.take_results(blocks(content))
             name = slash_skill(plain_text(content))
-            if name and when:
+            if name is not None and when:
                 key = str(record.get('uuid') or f'{name}@{when.isoformat()}')
                 self.typed.append(
                     Invocation(key, name, True, when, project),  # noqa: FBT003
@@ -195,7 +196,7 @@ class TranscriptScan:
 
     def take_calls(
         self,
-        content: list[dict],
+        content: list[dict[str, Any]],
         when: datetime,
         project: str,
     ) -> None:
@@ -218,7 +219,7 @@ class TranscriptScan:
             )
             self.awaiting.add(call)
 
-    def take_results(self, content: list[dict]) -> None:
+    def take_results(self, content: list[dict[str, Any]]) -> None:
         for block in content:
             call = block.get('tool_use_id')
             if block.get('type') != 'tool_result' or call not in self.awaiting:
@@ -423,7 +424,7 @@ def manifest_field(root: Path, key: str, default: str) -> str:
 
 
 def model_invocable_by_skill(root: Path) -> dict[str, bool]:
-    skills = {}
+    skills: dict[str, bool] = {}
     for skill_dir in find_skill_dirs(root):
         skill_md = skill_dir / 'SKILL.md'
         if not skill_md.is_file():

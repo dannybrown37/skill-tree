@@ -55,7 +55,9 @@ def _load_json(path: Path) -> dict[str, object] | None:
         data = json.loads(text)
     except ValueError:
         return None
-    return data if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        return None
+    return {str(key): value for key, value in data.items()}
 
 
 def _parse_claude_hooks(
@@ -251,8 +253,16 @@ def render(entries: list[HookEntry], *, warnings: list[str]) -> str:
             tag = f'  ({count} sources)' if count > 1 else ''
             lines.append(f'  {event}{tag}')
             for entry in by_event[event]:
-                matcher = f' [{entry.matcher}]' if entry.matcher else ''
-                timeout = f' ({entry.timeout}s)' if entry.timeout else ''
+                matcher = (
+                    f' [{entry.matcher}]'
+                    if entry.matcher is not None and entry.matcher
+                    else ''
+                )
+                timeout = (
+                    f' ({entry.timeout}s)'
+                    if entry.timeout is not None and entry.timeout
+                    else ''
+                )
                 lines.append(
                     f'    {entry.source}{matcher}: {entry.command}{timeout}',
                 )
