@@ -5,6 +5,7 @@ default:
     @echo "  just install                 Symlink skills, CLIs, and output styles into ~/"
     @echo "  just eval <skill|all> [flags] Run the evals in evals/<skill>/, or every suite"
     @echo "  just qa                      Lint and test, the same checks CI runs"
+    @echo "  just coverage                Tests with line coverage (CI floor in pyproject.toml)"
     @echo ""
     @echo "skill and output-style open the new file in VS Code or \$EDITOR."
 
@@ -15,7 +16,11 @@ lint:
     SKIP=pytest,commitizen-early prek run --all-files --show-diff-on-failure
 
 test:
-    uv run --with pytest --with pytest-xdist pytest scripts/ skills/ -q
+    uv run pytest scripts/ skills/ -q
+
+# Tests with line coverage; fails below fail_under in pyproject.toml, as CI does.
+coverage:
+    uv run pytest scripts/ skills/ -q --cov --cov-report=term-missing:skip-covered
 
 # Calls the real Copilot and Claude CLIs and spends tokens; not part of `qa`.
 e2e:

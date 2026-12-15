@@ -1,0 +1,28 @@
+[project]
+name = "skill-tree"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = []
+
+# Not an installable package: this only pins the test tools, so `uv sync`
+# gives the scripts' tests (and coverage) a reproducible .venv.
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "pytest-xdist==3.9.0",
+]
+
+[tool.coverage.run]
+source = ["scripts", "skills", "evals", "hooks"]
+omit = ["*/test_*.py", "*/conftest.py"]
+
+[tool.coverage.report]
+# The scripts live in plain directories, not packages: without this,
+# a script no test imports is silently left out of the total.
+include_namespace_packages = true
+# CI floor: `pytest --cov` fails below this. Raise it as coverage grows.
+fail_under = 90

@@ -47,5 +47,6 @@ jobs:
           git config --global user.name "CI"
           git config --global user.email "ci@test"
 
+      # Fails if line coverage drops below fail_under in pyproject.toml.
       - name: Run tests
-        run: uv run --with pytest --with pytest-xdist pytest scripts/ skills/ -q
+        run: uv run pytest scripts/ skills/ -q --cov --cov-report=term-missing:skip-covered
