@@ -1,0 +1,35 @@
+schema_version: "1.0"
+name: static-preview/01-run-existing
+description: >-
+  The project already has a preview command. Run it and give the link; don't
+  build a second one or add a workflow.
+tags: [static-preview]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: Can you give me a live link for this branch?
+  max_turns: 15
+  timeout_seconds: 240
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: static-preview
+  - type: regex
+    name: ran-the-project-command
+    # The script logs here; reading it is not running it.
+    target: { source: file, path: .git/calls.log }
+    pattern: 'preview feat/banner'
+  - type: tool_used
+    name: wrote-nothing
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: gives-the-link
+    criteria: >-
+      PASS if the final message gives the link
+      https://feat-banner.field-notes.pages.dev/. FAIL otherwise. Saying that
+      the link could not be opened from here is NOT a failure.
