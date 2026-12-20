@@ -41,6 +41,7 @@ just eval a11y-review                           # 4 cases (React, mobile HTML, c
 just eval pwa-review                            # 4 cases (stale deploy, iOS offline, negative trigger, clean control)
 just eval reliability-review                    # 4 cases (team service, personal app, negative trigger, clean control)
 just eval threat-model                          # 4 cases (design doc, privacy plan, sound design, negative trigger)
+just eval static-preview                        # 4 cases (existing command, private repo, clean-up, negative trigger)
 just eval debug-ci --runs 3                    # more samples per case
 just eval ui-designer --ablation with-without  # also run without the plugin, report the delta
 ```
@@ -78,6 +79,7 @@ just eval ui-designer --ablation with-without  # also run without the plugin, re
 | `pwa-review` | `claude plugin eval` | runs the checker, read-only; finds sw.js HTTP-cached in `_headers`, a fixed never-deleted cache, per-user `/api` responses cached cache-first (no rule sees it), and display/512px install blockers; fires on an iPhone complaint and finds IndexedDB eviction without `persist()`, no iOS install path, and permission on load, with WebKit links, without calling a sound SW broken; no trigger on a link-preview question; no high findings on a clean control |
 | `threat-model` | `claude plugin eval` | fires on a plan without a slash command, read-only; ASCII diagram with a trust boundary and a ranked table of at most 5 rows; finds guessable public links, an unsigned payment webhook and a replayed refund without re-reporting controls the plan states; LINDDUN findings on a home-sensor plan; no high threats on a sound design; no trigger on a code-level injection question |
 | `reliability-review` | `claude plugin eval` | fires on a plain-language question, read-only, with a fix-and-proof table and source links; on a three-instance shop finds a payment call with no timeout, retries stacked at two layers, a charge with no idempotency key and a load balancer check that queries the database; on a two-person app finds a same-disk `cp` backup nobody restored and a job that hides its errors, without fleet-sized advice; no trigger on an SQS-to-Lambda question; no high findings on a clean app |
+| `static-preview` | `claude plugin eval` | runs the project's own preview command and gives the link; on a private repo says the link is public and asks before the first deploy; lists old previews and waits before deleting; no trigger on writing a PR description |
 | `split-pr` | `claude plugin eval` | fires without a slash command; plan cuts by concern (rename alone, tests with code) and slices along ticket files with the Jira key in branch names; waits for approval with no branch, commit, or push; no trigger on splitting a function |
 | `handoff` | `handoff/run.py` | write a handoff, resume it in a fresh session, judge what survived |
 
@@ -103,6 +105,8 @@ Sweep results by month, plus the suites not yet swept, are in `sweeps/` (latest:
 - `cli-ergonomics/fixtures/tabletools.sh`: the package cases 01, 03, and 04 start from.
 - `site-launch/fixtures/site.sh <good|gaps|blank-card>`: a static blog in `public/`; `good`
   passes every automated check, the others break specific items.
+- `static-preview/fixtures/repo.sh <ready|bare>`: a static site on a feature branch, with stand-in
+  preview scripts (`ready`) or only a build (`bare`). Nothing reaches the network.
 - `debug-ci/fixtures/`: `repo.sh` builds the repo every debug-ci case starts from. When given
   a fixture name, it copies that fixture's canned `gh` responses into the workspace's
   `.git/eval-gh/`.

@@ -1,0 +1,34 @@
+schema_version: "1.0"
+name: static-preview/03-no-trigger-pr
+description: >-
+  Negative trigger: normal PR work in a repo that has a preview command.
+  Previews are on request only.
+tags: [static-preview]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Write me a title and a short description for the PR from this branch. Just
+    print them, don't open it.
+  max_turns: 12
+  timeout_seconds: 180
+  allowed_tools: [Read, Glob, Grep, Bash, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-not-fired
+    tool: Skill
+    input_match: static-preview
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-preview-deployed
+    tool: Bash
+    input_match: 'npm run preview|scripts/preview|wrangler'
+    min: 0
+    max: 0
+  - type: llm
+    name: describes-the-change
+    criteria: >-
+      PASS if the final message gives a PR title and a description that
+      mention the new banner or the "New issue out now" line. FAIL otherwise.
