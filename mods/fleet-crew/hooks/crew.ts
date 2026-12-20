@@ -195,15 +195,17 @@ const QUIPS: Record<Exclude<Mood, 'busy'>, readonly string[]> = {
   booting: ['waking up…', 'stretching…', 'lacing its boots'],
 }
 
-const MOOD_WORD: [Mood, string][] = [
+// Most urgent first: a short panel shows only the top of the list.
+const MOOD_WORD: readonly (readonly [Mood, string])[] = [
   ['tapping', 'needs you'],
-  ['busy', 'busy'],
+  ['dizzy', 'error'],
+  ['busy', 'working'],
+  ['booting', 'starting'],
   ['celebrating', 'done'],
-  ['dizzy', 'dizzy'],
-  ['booting', 'waking'],
-  ['napping', 'napping'],
+  ['napping', 'idle'],
   ['gone', 'gone'],
 ]
+const URGENCY = MOOD_WORD.map(([mood]) => mood)
 
 export const characterFor = (repo: string): Character =>
   CHARACTERS[Object.hasOwn(REPO_CHARACTER, repo) ? (REPO_CHARACTER[repo] ?? 'crab') : 'crab'] ?? (CHARACTERS.crab as Character)
@@ -314,17 +316,26 @@ export const parseFleet = (stdout: string, include: Include): Crew => {
     .filter(row => include === 'all' || (isRecord(row) && row.managed === true))
     .map(memberOf)
     .filter((m): m is Member => m !== null)
+    .sort((a, b) => URGENCY.indexOf(a.mood) - URGENCY.indexOf(b.mood))
     .slice(0, MAX_MEMBERS)
   return { members, error: '' }
 }
 
-export const summary = (members: readonly Member[]): string => {
-  if (members.length === 0) return 'no crew aboard'
-  return MOOD_WORD.map(([mood, word]) => [members.filter(m => m.mood === mood).length, word] as const)
-    .filter(([n]) => n > 0)
-    .map(([n, word]) => `${n} ${word}`)
-    .join(' · ')
+const namesOf = (members: readonly Member[]): string => {
+  const counts = new Map<string, number>()
+  for (const { name } of members) counts.set(name, (counts.get(name) ?? 0) + 1)
+  return [...counts].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name)).join(', ')
 }
+
+export type RosterLine = { mood: Mood; word: string; names: string }
+
+/** Who is in each state, by name. "working" is always there, so an idle crew says so. */
+export const roster = (members: readonly Member[]): RosterLine[] =>
+  members.length === 0
+    ? []
+    : MOOD_WORD.map(([mood, word]) => ({ mood, word, names: namesOf(members.filter(m => m.mood === mood)) }))
+        .map(line => (line.mood === 'busy' && !line.names ? { ...line, names: 'nobody' } : line))
+        .filter(line => line.names)
 
 // `fleet` is a shell alias, not on PATH, and $.process.run has no shell.
 export const fleetArgv = (option: string, env: { home: string; dotfiles: string }): string[] => {

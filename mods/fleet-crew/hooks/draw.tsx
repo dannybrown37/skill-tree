@@ -1,16 +1,18 @@
 import type { ClientElements } from 'claude-code'
 
-import { SPRITE_W, colorFor, frameFor, quipFor, stepBar, summary } from './crew'
-import type { Crew, Member } from '../types'
+import { SPRITE_W, colorFor, frameFor, quipFor, roster, stepBar } from './crew'
+import type { Crew, Member, Mood } from '../types'
 
 export const FRAME_MS = 400
 // Quips turn over every ~20 s, not every frame: readable, not jittery.
 const QUIP_TICKS = 50
 const WAITING = '#e5c07b'
+const WORD_W = 10
+const STATE_COLOR: Partial<Record<Mood, string>> = { tapping: WAITING, dizzy: '#e06c75', busy: '#98c379', celebrating: '#98c379' }
 
 type Els = Pick<ClientElements, 'Box' | 'Text'>
 
-const STATE_GLYPH: Record<string, string> = {
+const STATE_GLYPH: Record<Mood, string> = {
   busy: '⚙ working',
   tapping: '? needs you',
   napping: '· idle',
@@ -24,7 +26,7 @@ const row = ({ Box, Text }: Els, m: Member, i: number, tick: number, cols: numbe
   const sprite = frameFor(m.character, m.mood, tick)
   const color = colorFor(m.character)
   const needsYou = m.mood === 'tapping'
-  const isFaded = m.mood === 'gone'
+  const isFaded = m.mood === 'gone' || m.mood === 'napping'
   const quip = quipFor(m.character, m.mood, m.name, Math.floor(tick / QUIP_TICKS))
   const barW = Math.max(4, Math.min(16, cols - SPRITE_W - 24))
   return (
@@ -42,7 +44,10 @@ const row = ({ Box, Text }: Els, m: Member, i: number, tick: number, cols: numbe
           <Text bold color={needsYou ? WAITING : undefined} dimColor={isFaded}>
             {m.name}
           </Text>
-          <Text dimColor> {STATE_GLYPH[m.mood] ?? m.state}</Text>
+          <Text color={STATE_COLOR[m.mood]} dimColor={isFaded}>
+            {' '}
+            {STATE_GLYPH[m.mood]}
+          </Text>
         </Text>
         <Text wrap="truncate-end" dimColor>
           {m.repo ? `${m.repo} · ` : ''}
@@ -71,9 +76,19 @@ export const crewTree = (els: Els, crew: Crew, tick: number, cols: number) => {
   const { Box, Text } = els
   return (
     <Box flexDirection="column">
-      <Text bold wrap="truncate-end">
-        {summary(crew.members)}
-      </Text>
+      {crew.members.length === 0 ? <Text bold>no crew aboard</Text> : null}
+      {roster(crew.members).map(line => (
+        <Box key={line.mood} flexDirection="row">
+          <Box width={WORD_W} flexShrink={0}>
+            <Text bold color={STATE_COLOR[line.mood]} dimColor={line.mood === 'napping' || line.mood === 'gone'}>
+              {line.word}
+            </Text>
+          </Box>
+          <Text wrap="truncate-end" dimColor={line.mood === 'napping' || line.mood === 'gone'}>
+            {line.names}
+          </Text>
+        </Box>
+      ))}
       {crew.error ? (
         <Text color="red" wrap="truncate-end">
           can't reach fleet: {crew.error}

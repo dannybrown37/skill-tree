@@ -12,8 +12,8 @@ import {
   parseSteps,
   quipFor,
   repoFromCwd,
+  roster,
   stepBar,
-  summary,
 } from './crew'
 import type { Mood } from '../types'
 
@@ -263,10 +263,43 @@ test('control characters in fleet output never reach a Text', () => {
   expect(m?.steps?.note).toBe('n o')
 })
 
-describe('summary', () => {
-  test('counts by mood, the ones that need Danny first', () => {
-    const m = (mood: Mood) => ({ name: '', repo: '', character: 'crab', state: '', mood, brief: '', steps: null })
-    expect(summary([m('busy'), m('tapping'), m('busy'), m('napping')])).toBe('1 needs you · 2 busy · 1 napping')
-    expect(summary([])).toBe('no crew aboard')
-  })
+describe('roster', () => {
+  const m = (name: string, mood: Mood) => ({ name, repo: '', character: 'crab', state: '', mood, brief: '', steps: null })
+  const cases: [string, ReturnType<typeof m>[], [string, string][]][] = [
+    [
+      'names who works and who is idle, the ones that need Danny first',
+      [m('trio', 'napping'), m('music', 'busy'), m('serve', 'tapping')],
+      [['needs you', 'serve'], ['working', 'music'], ['idle', 'trio']],
+    ],
+    ['says so when nobody works', [m('trio', 'napping')], [['working', 'nobody'], ['idle', 'trio']]],
+    ['counts sessions that share a name', [m('a', 'busy'), m('hq', 'napping'), m('hq', 'napping')], [['working', 'a'], ['idle', 'hq ×2']]],
+    ['an empty crew has no lines', [], []],
+  ]
+  for (const [name, members, lines] of cases) {
+    test(name, () => {
+      expect(roster(members).map(l => [l.word, l.names])).toEqual(lines)
+    })
+  }
+})
+
+test('the crew is sorted: needs you, error, working, starting, done, idle, gone', () => {
+  const row = (name: string, state: string, steps: unknown = null) => ({ name, state, managed: true, cwd: '/p/x', message: '', steps })
+  const rows = [
+    row('gone', 'exited'),
+    row('idle-b', 'idle'),
+    row('done', 'idle', { done: 2, total: 2 }),
+    row('idle-a', 'idle'),
+    row('new', 'unknown'),
+    row('working', 'working'),
+    row('broken', 'error'),
+    row('asking', 'waiting'),
+  ]
+  expect(parseFleet(JSON.stringify(rows), 'all').members.map(x => x.name)).toEqual([
+    'asking', 'broken', 'working', 'new', 'done', 'idle-b', 'idle-a', 'gone',
+  ])
+})
+
+test('a working agent survives the 40-member cap behind idle ones', () => {
+  const rows = Array.from({ length: 60 }, (_, i) => ({ name: `a${i}`, state: i === 59 ? 'working' : 'idle', managed: true, cwd: '/p/x' }))
+  expect(parseFleet(JSON.stringify(rows), 'all').members[0]?.name).toBe('a59')
 })
