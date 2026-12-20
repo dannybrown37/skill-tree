@@ -119,7 +119,7 @@ test('/crew during an in-flight clock poll still loads the crew before opening',
   await ran
   expect(world.runs).toHaveLength(1)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: '1 needs you · 1 busy', in: 'stage' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'https-serve', in: 'stage' })).toBeDefined()
   await ui.unmount()
 })
 
@@ -130,7 +130,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await $.command.run({ command: 'crew', args: '' } as never)
     const ui = await $.ui.mount({ ...PANE, surface })
     const scope = { in: 'stage' }
-    expect(await ui.find({ type: 'Text', text: '1 needs you · 1 busy', ...scope })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'https-serve', ...scope })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /bike-endless/, ...scope })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /███░░ 3\/5 track gen|3\/5 track gen/, ...scope })).toBeDefined()
     // No steps: the brief stands in for the bar.
@@ -174,7 +174,7 @@ test('unchanged fleet output writes nothing; changed output redraws', async ($, 
   await clock.advance(3000)
   expect(writes).toBe(opened + 1)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: '1 done', in: 'stage' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /✓ done/, in: 'stage' })).toBeDefined()
   await ui.unmount()
 })
 

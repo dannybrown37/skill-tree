@@ -4,7 +4,9 @@ A Claude Code mod: your [fleet](https://github.com/dannybrown37/dotfiles/blob/ma
 agents as a crew of little animated characters in a panel beside the chat.
 
 ```
-2 needs you · 1 busy · 1 napping
+needs you  https-serve, homestead-hq
+working    bike-endless
+idle       dotfiles
 
 (\  /)?  https-serve ? needs you
 (o..o)   homestead-hq · got a question!
@@ -48,6 +50,9 @@ Then `/crew` opens or closes the panel.
 | `waiting` | taps its foot under a bouncing `?`: it needs you |
 | `idle` | naps (drifting z's), or celebrates when its steps are all done |
 | `error` / `exited`, `gone` / other | dizzy / dimmed / waking up |
+
+The top lines name who needs you, who works and who is idle. Below, the crew is in the same order,
+so a short panel shows the active agents first.
 
 The third line is a step bar when the agent reports progress with `fleet step <done> <total>
 [note]` (fleet asks every new agent to), else its brief.
