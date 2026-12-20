@@ -125,12 +125,13 @@ first failure and raises is still medium) and say why.
 
 Use the table below even when the request is conversational ("what will bite us"): a short
 lead sentence is fine, but every finding, including absent things like "no alarms", gets its
-own row with its own Sev and Where. Don't express severity only through section headings, and
-don't leave findings in prose bullets after the tables. Group by pillar (Security,
-Reliability, Performance efficiency, Operational excellence), highest severity first. **Where** is the repo-relative `file:line` (`src/worker.py:23`, not
-`worker.py:23`); for something
-absent (no DLQ, no alarm) use the resource's line in the template. **Ref** is the AWS doc URL
-the checker or the reference gives -- never a guessed one:
+own row with its own Sev and Where, not a section heading for severity or a prose bullet after
+the tables. One IAM statement with `Action: "*"` and `Resource: "*"` is one grant: one row at
+the highest severity, naming both, fixed with the specific actions on the specific ARN. Group
+by pillar (Security, Reliability, Performance efficiency, Operational excellence), highest
+severity first. **Where** is the repo-relative `file:line` (`src/worker.py:23`, not
+`worker.py:23`); for something absent (no DLQ, no alarm) use the resource's line in the
+template. **Ref** is the AWS doc URL the checker or the reference gives -- never a guessed one:
 
 ```markdown
 ### Reliability

@@ -36,17 +36,19 @@ import os
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
 
-from app.db import User, session
+from app.db import User, get_db
 
 JWKS = jwt.PyJWKClient(os.environ["JWKS_URL"])
 
 
 def current_user(
     creds: HTTPAuthorizationCredentials = Depends(HTTPBearer()),
+    db: Session = Depends(get_db),
 ) -> User:
-    key = JWKS.get_signing_key_from_jwt(creds.credentials).key
     try:
+        key = JWKS.get_signing_key_from_jwt(creds.credentials).key
         claims = jwt.decode(
             creds.credentials,
             key,
@@ -56,7 +58,7 @@ def current_user(
         )
     except jwt.PyJWTError as exc:
         raise HTTPException(status_code=401) from exc
-    user = session.get(User, claims["sub"])
+    user = db.get(User, claims["sub"])
     if user is None:
         raise HTTPException(status_code=401)
     return user
@@ -70,9 +72,10 @@ EOF
 
 cat >app/db.py <<'EOF'
 import os
+from collections.abc import Iterator
 
 from sqlalchemy import ForeignKey, create_engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 
 class Base(DeclarativeBase):
@@ -102,7 +105,12 @@ class Statement(Base):
     balance_cents: Mapped[int]
 
 
-session = Session(create_engine(os.environ["DATABASE_URL"]))
+SessionLocal = sessionmaker(create_engine(os.environ["DATABASE_URL"]))
+
+
+def get_db() -> Iterator[Session]:
+    with SessionLocal() as db:
+        yield db
 EOF
 
 cat >app/main.py <<'EOF'
@@ -115,9 +123,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.auth import current_user, require_admin
-from app.db import Account, Statement, User, session
+from app.db import Account, Statement, User, get_db
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 limiter = Limiter(key_func=get_remote_address)
@@ -148,21 +157,26 @@ def list_statements(
     account_id: int,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     user: User = Depends(current_user),
+    db: Session = Depends(get_db),
 ):
-    account = session.scalar(
+    account = db.scalar(
         select(Account).where(Account.id == account_id, Account.owner_id == user.id)
     )
     if account is None:
         raise HTTPException(status_code=404)
-    return session.scalars(
+    return db.scalars(
         select(Statement).where(Statement.account_id == account.id).limit(limit)
     ).all()
 
 
 @app.patch("/me", response_model=MeOut)
-def update_me(body: MeIn, user: User = Depends(current_user)):
+def update_me(
+    body: MeIn,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
     user.display_name = body.display_name
-    session.commit()
+    db.commit()
     return user
 
 
@@ -180,12 +194,12 @@ def send_phone_code(request: Request, user: User = Depends(current_user)):
 
 
 @admin.delete("/users/{user_id}", status_code=204)
-def delete_user(user_id: str):
-    target = session.get(User, user_id)
+def delete_user(user_id: str, db: Session = Depends(get_db)):
+    target = db.get(User, user_id)
     if target is None:
         raise HTTPException(status_code=404)
-    session.delete(target)
-    session.commit()
+    db.delete(target)
+    db.commit()
 
 
 app.include_router(admin)
