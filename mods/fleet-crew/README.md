@@ -30,7 +30,7 @@ A bigger crew or a shorter panel, so a row each:
 (-)o(-) bike-endless         ⚙ working   █████░░░ 3/5 track gen
 (o..o)/ https-serve          ⚙ working   Serve over https
 (-..-)z profile-quality      · idle      Polish the profile README
-✓ 6 done
+6 done
 ```
 
 ## Install
@@ -71,12 +71,23 @@ The panel picks its view from the rows and columns it has:
 - **Full**: three-line sprites, while the whole crew fits.
 - **Compact**: one row per agent. A narrow panel gives up the note, then the state word, then the
   bar, and never the name.
-- **Compact, done folded**: when even that is too tall, two or more done agents share one last
-  line. It names them if every name fits, else counts them. The rest scrolls.
+- **Folded**: short of a row each, the done agents share one last line, then the idle and gone ones
+  join them. It names them if every name fits, else counts them. Shorter still, the line goes and
+  only the top line counts them.
+- **Packed**: when the agents that are not resting still need more rows than there are, they share
+  rows, each with its name and step count. A tighter panel drops the step counts, then the top line,
+  and what still cannot fit is counted (`+2 more`), never just cut off.
 
-Beside the chat (a fullscreen terminal of 110+ columns) the panel is as tall as the window. Above
-the prompt it gets about a third, or the height you last dragged it to: Claude Code keeps that
-height for every session, so if you only see a few rows, drag the panel's top edge up.
+```
+7 working · 3 done · 1 idle
+⚙ cov-ccgarden-idiom 2/6 ⚙ cov-tarn 3/6 ⚙ dash-buttons 5/6
+⚙ tarn-next 2/6 ⚙ crew-clarity 1/6 ⚙ tarn-lh100 4/6 ⚙ fleet-attach 3/6
+```
+
+A fullscreen terminal of 110+ columns docks the panel beside the chat, as tall as the window.
+Anywhere else `/crew` opens it over the whole window; Esc or typing moves it above the prompt. There
+Claude Code gives it a third of the window at most, or the height you last dragged a panel to, which
+it keeps for every session. Drag the top edge up for more.
 
 A step bar shows when the agent reports progress with `fleet step <done> <total>
 [note]` (fleet asks every new agent to); else you see its brief.

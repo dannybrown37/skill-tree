@@ -4,17 +4,19 @@ import {
   GAP,
   MINI_W,
   SPRITE_W,
+  STATE_GLYPH,
   colorFor,
   compactColumns,
   foldedLine,
   frameFor,
   layoutFor,
   miniFrameFor,
+  moreLabel,
   quipFor,
   stepBar,
   tally,
 } from './crew'
-import type { CompactColumns } from './crew'
+import type { Cell, CompactColumns, Layout, Room } from './crew'
 import type { Crew, Member, Mood } from '../types'
 
 export const FRAME_MS = 400
@@ -23,19 +25,7 @@ const QUIP_TICKS = 50
 const WAITING = '#e5c07b'
 const STATE_COLOR: Partial<Record<Mood, string>> = { tapping: WAITING, dizzy: '#e06c75', busy: '#98c379', celebrating: '#98c379' }
 
-export type Room = { cols: number; rows: number }
-
 type Els = Pick<ClientElements, 'Box' | 'Text'>
-
-const STATE_GLYPH: Record<Mood, string> = {
-  busy: '⚙ working',
-  tapping: '? needs you',
-  napping: '· idle',
-  celebrating: '✓ done',
-  dizzy: '✗ error',
-  gone: '– gone',
-  booting: '… starting',
-}
 
 const isFaded = (mood: Mood): boolean => mood === 'gone' || mood === 'napping'
 
@@ -131,15 +121,50 @@ const compactRow = ({ Box, Text }: Els, m: Member, i: number, tick: number, widt
   )
 }
 
-export const crewTree = (els: Els, crew: Crew, tick: number, { cols, rows }: Room) => {
+const packedRow = ({ Box, Text }: Els, cells: readonly Cell[], y: number, tick: number, more: string) => (
+  <Box key={`packed:${y}`} flexDirection="row" gap={GAP} height={1}>
+    {cells.map(({ member: m, text }, x) => (
+      <Text key={String(x)} wrap="truncate-end">
+        <Text color={STATE_COLOR[m.mood]} dimColor={tick % 2 === 1}>
+          {text.slice(0, 1)}
+        </Text>
+        <Text bold color={m.mood === 'tapping' ? WAITING : colorFor(m.character)}>
+          {text.slice(1)}
+        </Text>
+      </Text>
+    ))}
+    {more ? <Text dimColor>{more}</Text> : null}
+  </Box>
+)
+
+const rowsOf = (els: Els, layout: Layout, tick: number, cols: number) => {
+  const { Text } = els
+  if (layout.view === 'full') return layout.shown.map((m, i) => spriteRow(els, m, i, tick, cols))
+  if (layout.view === 'packed') {
+    const { lines, hidden } = layout
+    return lines.map((cells, y) => packedRow(els, cells, y, tick, hidden > 0 && y === lines.length - 1 ? moreLabel(hidden) : ''))
+  }
+  const width = compactColumns(layout.shown, cols)
+  return [
+    ...layout.shown.map((m, i) => compactRow(els, m, i, tick, width)),
+    layout.folded.length > 0 ? (
+      <Text key="folded" wrap="truncate-end" dimColor>
+        {foldedLine(layout.folded, cols)}
+      </Text>
+    ) : null,
+  ]
+}
+
+export const crewTree = (els: Els, crew: Crew, tick: number, room: Room) => {
   const { Box, Text } = els
-  const { view, shown, folded } = layoutFor(crew.members, rows)
-  const width = compactColumns(shown, cols)
+  const { cols } = room
+  const layout = layoutFor(crew.members, room)
+  const hasHeader = layout.view !== 'packed' || layout.hasHeader
   return (
     <Box flexDirection="column">
       {crew.members.length === 0 ? (
         <Text bold>no crew aboard</Text>
-      ) : (
+      ) : hasHeader ? (
         <Text wrap="truncate-end">
           {tally(crew.members).map((t, i) => (
             <Text key={t.mood} color={STATE_COLOR[t.mood]} dimColor={isFaded(t.mood)}>
@@ -148,7 +173,7 @@ export const crewTree = (els: Els, crew: Crew, tick: number, { cols, rows }: Roo
             </Text>
           ))}
         </Text>
-      )}
+      ) : null}
       {crew.error ? (
         <Text color="red" wrap="truncate-end">
           can't reach fleet: {crew.error}
@@ -159,12 +184,7 @@ export const crewTree = (els: Els, crew: Crew, tick: number, { cols, rows }: Roo
           <Text dimColor>Launch one: fleet new NAME -p "task"</Text>
         </Box>
       ) : null}
-      {shown.map((m, i) => (view === 'full' ? spriteRow(els, m, i, tick, cols) : compactRow(els, m, i, tick, width)))}
-      {folded.length > 0 ? (
-        <Text wrap="truncate-end" color={STATE_COLOR.celebrating}>
-          {foldedLine(folded, cols)}
-        </Text>
-      ) : null}
+      {rowsOf(els, layout, tick, cols)}
     </Box>
   )
 }

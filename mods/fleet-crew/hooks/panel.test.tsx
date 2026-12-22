@@ -32,7 +32,7 @@ const ROWS = [
   },
 ]
 
-type World = { runs: string[][]; out: { stdout: string; exitCode: number; stderr: string }; panes: string[]; slowPanes?: boolean }
+type World = { placement?: string | undefined; runs: string[][]; out: { stdout: string; exitCode: number; stderr: string }; panes: string[]; slowPanes?: boolean }
 
 async function boot($: Engine, on: On, world: World) {
   const clock = mock.clock(on, { now: 0 })
@@ -48,6 +48,7 @@ async function boot($: Engine, on: On, world: World) {
   })
   on('ui.open', (_$, e) => {
     world.panes.push(e.id)
+    world.placement = e.placement
     return { value: { isPlaced: true } }
   })
   on('ui.close', (_$, e) => {
@@ -74,6 +75,20 @@ test('/crew opens the panel after one fleet poll, and closes it again', async ($
   expect(await $.command.run({ command: 'crew', args: '' } as never)).toMatchObject({ text: 'Crew dismissed.' })
   expect(world.panes).toEqual([])
 })
+
+const seats: [string, { isFullscreen: boolean; columns: number }, string | undefined][] = [
+  ['docked, it is already as tall as the window', { isFullscreen: true, columns: 110 }, undefined],
+  ['too narrow to dock, it asks for the whole window', { isFullscreen: true, columns: 109 }, 'full'],
+  ['off fullscreen nothing docks, so it asks too', { isFullscreen: false, columns: 200 }, 'full'],
+]
+for (const [name, presentation, placement] of seats) {
+  test(name, async ($, on) => {
+    const world = fresh()
+    await boot($, on, world)
+    await $.command.run({ command: 'crew', args: '', presentation } as never)
+    expect(world.placement).toBe(placement)
+  })
+}
 
 test('polls every 3s only while the panel is open', async ($, on) => {
   const world = fresh()
@@ -180,7 +195,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     }
     expect(await ui.find({ type: 'Text', text: '? needs you', ...scope })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /█+░+ 3\/7 tests/, ...scope })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '✓ 7 done', ...scope })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '7 done', ...scope })).toBeDefined()
 
     const frame = async () => JSON.stringify(await ui.drawn(scope))
     const first = await frame()
@@ -193,6 +208,26 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await ui.unmount()
   })
 }
+
+test('a pane kept at 3 rows still shows every active agent, moving unless motion is reduced', async ($, on) => {
+  const world = fresh()
+  world.out.stdout = JSON.stringify(CROWD)
+  await boot($, on, world)
+  await $.command.run({ command: 'crew', args: '' } as never)
+  const props = { ...PANE.props, bodyColumns: 71, placement: 'inline', scroll: { offset: 0, bodyRows: 3 } } as const
+  const ui = await $.ui.mount({ ...PANE, props, surface: 'terminal' })
+  const scope = { in: 'stage' }
+  for (const { name } of CROWD.filter(a => a.state !== 'idle')) {
+    expect(await ui.find({ type: 'Text', text: new RegExp(name), ...scope })).toBeDefined()
+  }
+  const frame = async () => JSON.stringify(await ui.drawn(scope))
+  const first = await frame()
+  await ui.advance(400)
+  expect(await frame()).not.toBe(first)
+  await ui.setMotionReduced(true)
+  expect(await frame()).toBe(first)
+  await ui.unmount()
+})
 
 test('unchanged fleet output writes nothing; changed output redraws', async ($, on) => {
   const world = fresh()
