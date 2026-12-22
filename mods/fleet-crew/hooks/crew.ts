@@ -267,6 +267,15 @@ const MOOD_WORD: readonly (readonly [Mood, string])[] = [
   ['napping', 'idle'],
   ['gone', 'gone'],
 ]
+export const STATE_GLYPH: Record<Mood, string> = {
+  busy: '⚙ working',
+  tapping: '? needs you',
+  napping: '· idle',
+  celebrating: '✓ done',
+  dizzy: '✗ error',
+  gone: '– gone',
+  booting: '… starting',
+}
 const URGENCY = MOOD_WORD.map(([mood]) => mood)
 
 export const characterFor = (repo: string): Character =>
@@ -402,24 +411,86 @@ export const tally = (members: readonly Member[]): Tally[] =>
       )
 
 const HEADER_ROWS = 1
+const FOLD_ROWS = 1
 export const GAP = 1
 
-export type Layout = { view: 'full' | 'compact'; shown: readonly Member[]; folded: readonly Member[] }
+export type Room = { cols: number; rows: number }
 
-/** Full sprites if all fit in `rows`, else a row per agent; the done share one row if that is still too tall. */
-export const layoutFor = (members: readonly Member[], rows: number): Layout => {
+export type Cell = { member: Member; text: string }
+
+export type Layout =
+  | { view: 'full'; shown: readonly Member[] }
+  | { view: 'compact'; shown: readonly Member[]; folded: readonly Member[] }
+  | { view: 'packed'; lines: readonly (readonly Cell[])[]; hasHeader: boolean; hidden: number }
+
+const RESTING: readonly Mood[] = ['celebrating', 'napping', 'gone']
+
+/** Full sprites if all fit, else a row each. Short of that the done fold, then all who rest; the active never scroll away. */
+export const layoutFor = (members: readonly Member[], room: Room): Layout => {
+  const { rows } = room
   // The blank row under the header and between sprites: one per agent.
-  if (HEADER_ROWS + members.length * (SPRITE_H + GAP) <= rows) return { view: 'full', shown: members, folded: [] }
+  if (HEADER_ROWS + members.length * (SPRITE_H + GAP) <= rows) return { view: 'full', shown: members }
+  const active = members.filter(m => !RESTING.includes(m.mood))
+  if (HEADER_ROWS + members.length <= rows) return { view: 'compact', shown: members, folded: [] }
+
   const done = members.filter(m => m.mood === 'celebrating')
-  if (HEADER_ROWS + members.length <= rows || done.length < 2) return { view: 'compact', shown: members, folded: [] }
-  return { view: 'compact', shown: members.filter(m => m.mood !== 'celebrating'), folded: done }
+  for (const folded of [done, members.filter(m => RESTING.includes(m.mood))]) {
+    if (folded.length > 1 && HEADER_ROWS + members.length - folded.length + FOLD_ROWS <= rows) {
+      return { view: 'compact', shown: members.filter(m => !folded.includes(m)), folded }
+    }
+  }
+  if (active.length === 0) return { view: 'compact', shown: members, folded: [] }
+  // The header still counts the resting.
+  if (HEADER_ROWS + active.length <= rows) return { view: 'compact', shown: active, folded: [] }
+  return packActive(active, room)
+}
+
+export const moreLabel = (hidden: number): string => `+${hidden} more`
+
+const cellText = (m: Member, hasSteps: boolean): string =>
+  `${STATE_GLYPH[m.mood].slice(0, GLYPH_W)} ${m.name}${hasSteps && m.steps ? ` ${m.steps.done}/${m.steps.total}` : ''}`
+
+const lineWidth = (line: readonly Cell[]): number => line.reduce((w, c) => w + c.text.length + GAP, -GAP)
+
+const pack = (active: readonly Member[], cols: number, hasSteps: boolean): Cell[][] => {
+  const lines: Cell[][] = []
+  for (const member of active) {
+    const cell = { member, text: clean(cellText(member, hasSteps), Math.max(1, cols)) }
+    const last = lines.at(-1)
+    if (last && lineWidth([...last, cell]) <= cols) last.push(cell)
+    else lines.push([cell])
+  }
+  return lines
+}
+
+/** Several agents to a row. Step counts give way first, then the header; what still cannot fit is counted. */
+const packActive = (active: readonly Member[], { cols, rows }: Room): Layout => {
+  for (const { hasSteps, hasHeader } of [
+    { hasSteps: true, hasHeader: true },
+    { hasSteps: false, hasHeader: true },
+    { hasSteps: false, hasHeader: false },
+  ]) {
+    const lines = pack(active, cols, hasSteps)
+    if (lines.length + (hasHeader ? HEADER_ROWS : 0) <= rows) return { view: 'packed', lines, hasHeader, hidden: 0 }
+  }
+  const lines = pack(active, cols, false).slice(0, Math.max(1, rows))
+  const last = lines.at(-1) ?? []
+  const hiddenNow = (): number => active.length - lines.flat().length
+  const spare = (): number => cols - GAP - moreLabel(hiddenNow()).length
+  while (last.length > 1 && lineWidth(last) > spare()) last.pop()
+  const [only] = last
+  if (only && lineWidth(last) > spare()) last[0] = { ...only, text: clean(only.text, Math.max(1, spare())) }
+  return { view: 'packed', lines, hasHeader: false, hidden: hiddenNow() }
 }
 
 /** Every name whole, or none: a cut list hides who is missing. */
 export const foldedLine = (folded: readonly Member[], cols: number): string => {
-  const count = `✓ ${folded.length} done`
-  const named = [count, ...folded.map(m => m.name)].join(' ')
-  return named.length <= cols ? named : count
+  const counts = tally(folded)
+    .filter(t => t.count > 0)
+    .map(t => `${t.count} ${t.word}`)
+    .join(' · ')
+  const named = [counts, ...folded.map(m => m.name)].join(' ')
+  return named.length <= cols ? named : counts
 }
 
 const GLYPH_W = 1

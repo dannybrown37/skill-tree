@@ -12,6 +12,7 @@ import {
   frameFor,
   layoutFor,
   miniFrameFor,
+  moreLabel,
   moodFor,
   parseFleet,
   parseSteps,
@@ -20,6 +21,7 @@ import {
   stepBar,
   tally,
 } from './crew'
+import type { Layout } from './crew'
 import type { Member, Mood } from '../types'
 
 describe('repoFromCwd', () => {
@@ -293,40 +295,116 @@ describe('tally', () => {
   }
 })
 
+const WIDE = 200
+const shapeOf = (layout: Layout) => {
+  if (layout.view === 'packed') return { view: layout.view, rows: layout.lines.length + (layout.hasHeader ? 1 : 0), hidden: layout.hidden }
+  return { view: layout.view, shown: layout.shown.length, folded: layout.view === 'compact' ? layout.folded.length : 0 }
+}
+
 describe('layoutFor', () => {
-  const cases: [string, Partial<Record<Mood, number>>, number, { view: string; shown: number; folded: number }][] = [
+  const crowd = { busy: 5, celebrating: 8, napping: 2 }
+  const cases: [string, Partial<Record<Mood, number>>, number, ReturnType<typeof shapeOf>][] = [
     ['full sprites when they fit exactly', { busy: 3 }, 13, { view: 'full', shown: 3, folded: 0 }],
     ['compact one row short of full', { busy: 3 }, 12, { view: 'compact', shown: 3, folded: 0 }],
-    ['15 agents in a 30-row dock: a row each', { busy: 5, celebrating: 8, napping: 2 }, 30, { view: 'compact', shown: 15, folded: 0 }],
-    ['a row each when they fit exactly', { busy: 5, celebrating: 8, napping: 2 }, 16, { view: 'compact', shown: 15, folded: 0 }],
-    ['done folds one row short of that', { busy: 5, celebrating: 8, napping: 2 }, 15, { view: 'compact', shown: 7, folded: 8 }],
-    ['a lone done agent keeps its row: folding saves nothing', { busy: 9, celebrating: 1 }, 5, { view: 'compact', shown: 10, folded: 0 }],
-    ['nobody else is ever folded', { tapping: 2, busy: 9, napping: 9 }, 5, { view: 'compact', shown: 20, folded: 0 }],
+    ['15 agents in a 30-row dock: a row each', crowd, 30, { view: 'compact', shown: 15, folded: 0 }],
+    ['a row each when they fit exactly', crowd, 16, { view: 'compact', shown: 15, folded: 0 }],
+    ['done folds one row short of that', crowd, 15, { view: 'compact', shown: 7, folded: 8 }],
+    ['done alone folds while idle still fits', crowd, 9, { view: 'compact', shown: 7, folded: 8 }],
+    ['idle folds with done one row short of that', crowd, 8, { view: 'compact', shown: 5, folded: 10 }],
+    ['the fold goes before any working agent does', crowd, 6, { view: 'compact', shown: 5, folded: 0 }],
+    ['working agents share rows one short of that', crowd, 5, { view: 'packed', rows: 2, hidden: 0 }],
+    ['a lone done agent folds too, when a working one needs its row', { busy: 9, celebrating: 1 }, 10, { view: 'compact', shown: 9, folded: 0 }],
+    ['nobody working: the done fold first', { celebrating: 8, napping: 2 }, 4, { view: 'compact', shown: 2, folded: 8 }],
+    ['nobody working: then everyone', { celebrating: 8, napping: 2 }, 3, { view: 'compact', shown: 0, folded: 10 }],
+    ['nobody working and no row to fold into: the panel scrolls', { napping: 9 }, 1, { view: 'compact', shown: 9, folded: 0 }],
     ['an empty crew', {}, 10, { view: 'full', shown: 0, folded: 0 }],
   ]
   for (const [name, moods, rows, want] of cases) {
     test(name, () => {
-      const { view, shown, folded } = layoutFor(crewOf(moods), rows)
-      expect({ view, shown: shown.length, folded: folded.length }).toEqual(want)
+      expect(shapeOf(layoutFor(crewOf(moods), { cols: WIDE, rows }))).toEqual(want)
     })
   }
 
-  test('folding keeps the order of everyone else, and folds only the done', () => {
-    const { shown, folded } = layoutFor(crewOf({ tapping: 1, busy: 2, celebrating: 3, napping: 1 }), 6)
-    expect(shown.map(m => m.name)).toEqual(['tapping-0', 'busy-0', 'busy-1', 'napping-0'])
-    expect(folded.map(m => m.name)).toEqual(['celebrating-0', 'celebrating-1', 'celebrating-2'])
+  test('no active agent is ever scrolled away: each is drawn or counted, at any size', () => {
+    const crew = crewOf({ tapping: 1, busy: 9, celebrating: 4, napping: 2 })
+    for (let rows = 1; rows <= 20; rows++) {
+      for (let cols = 12; cols <= 120; cols += 4) {
+        const layout = layoutFor(crew, { cols, rows })
+        const drawn = layout.view === 'packed' ? layout.lines.flat().map(c => c.member) : layout.shown
+        const active = drawn.filter(m => m.mood === 'busy' || m.mood === 'tapping').length
+        expect(active + (layout.view === 'packed' ? layout.hidden : 0)).toBe(10)
+        if (layout.view === 'packed') {
+          expect(layout.lines.length + (layout.hasHeader ? 1 : 0)).toBeLessThanOrEqual(rows)
+          const drawnLines = layout.lines.map(l => l.map(c => c.text).join(' '))
+          if (layout.hidden > 0) drawnLines.push(`${drawnLines.pop()} ${moreLabel(layout.hidden)}`)
+          for (const line of drawnLines) expect(line.length).toBeLessThanOrEqual(cols)
+        } else {
+          expect(1 + active).toBeLessThanOrEqual(rows)
+        }
+      }
+    }
   })
+})
+
+describe('packed rows', () => {
+  const step = { done: 2, total: 6, note: 'x' }
+  // The crew from the bug report: 11 agents, a pane kept at 3 rows.
+  const reported = [
+    ...['cov-ccgarden-idiom', 'cov-tarn', 'dash-buttons', 'tarn-next', 'crew-clarity', 'tarn-lh100', 'fleet-attach'].map(n => member(n, 'busy', step)),
+    ...['a', 'b', 'c'].map(n => member(n, 'celebrating')),
+    member('d', 'napping'),
+  ]
+  const textOf = (cols: number, rows: number) => {
+    const layout = layoutFor(reported, { cols, rows })
+    if (layout.view !== 'packed') throw new Error(`expected packed, got ${layout.view}`)
+    return { header: layout.hasHeader, hidden: layout.hidden, lines: layout.lines.map(l => l.map(c => c.text).join(' ')) }
+  }
+  const cases: [string, number, number, ReturnType<typeof textOf>][] = [
+    [
+      'all 7 working agents show in 3 rows, steps and all',
+      71,
+      3,
+      {
+        header: true,
+        hidden: 0,
+        lines: [
+          '⚙ cov-ccgarden-idiom 2/6 ⚙ cov-tarn 2/6 ⚙ dash-buttons 2/6',
+          '⚙ tarn-next 2/6 ⚙ crew-clarity 2/6 ⚙ tarn-lh100 2/6 ⚙ fleet-attach 2/6',
+        ],
+      },
+    ],
+    [
+      'narrower: the step counts go first',
+      60,
+      3,
+      { header: true, hidden: 0, lines: ['⚙ cov-ccgarden-idiom ⚙ cov-tarn ⚙ dash-buttons ⚙ tarn-next', '⚙ crew-clarity ⚙ tarn-lh100 ⚙ fleet-attach'] },
+    ],
+    [
+      'then the header',
+      44,
+      3,
+      { header: false, hidden: 0, lines: ['⚙ cov-ccgarden-idiom ⚙ cov-tarn', '⚙ dash-buttons ⚙ tarn-next ⚙ crew-clarity', '⚙ tarn-lh100 ⚙ fleet-attach'] },
+    ],
+    ['and what still cannot fit is counted', 40, 1, { header: false, hidden: 5, lines: ['⚙ cov-ccgarden-idiom ⚙ cov-tarn'] }],
+  ]
+  for (const [name, cols, rows, want] of cases) {
+    test(name, () => {
+      expect(textOf(cols, rows)).toEqual(want)
+    })
+  }
 })
 
 describe('foldedLine', () => {
   const done = [member('cov-tarn', 'celebrating'), member('mermaid13', 'celebrating')]
-  const cases: [string, number, string][] = [
-    ['names them when every name fits', 27, '✓ 2 done cov-tarn mermaid13'],
-    ['counts them rather than cut a name', 26, '✓ 2 done'],
+  const mixed = [...done, member('trio', 'napping')]
+  const cases: [string, Member[], number, string][] = [
+    ['names them when every name fits', done, 25, '2 done cov-tarn mermaid13'],
+    ['counts them rather than cut a name', done, 24, '2 done'],
+    ['counts done and idle apart', mixed, 20, '2 done · 1 idle'],
   ]
-  for (const [name, cols, line] of cases) {
+  for (const [name, folded, cols, line] of cases) {
     test(name, () => {
-      expect(foldedLine(done, cols)).toBe(line)
+      expect(foldedLine(folded, cols)).toBe(line)
     })
   }
 })

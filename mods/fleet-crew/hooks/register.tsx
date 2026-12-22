@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, Timer } from 'claude-code'
+import type { CommandPresentation, EngineInterface, Register, Timer } from 'claude-code'
 
 import { fleetArgv, parseFleet } from './crew'
 import type { Include } from './crew'
@@ -8,6 +8,7 @@ import { crewTree } from './draw'
 const PANE = 'fleet-crew'
 const TITLE = 'Fleet crew'
 const POLL_MS = 3000
+const DOCK_COLUMNS = 110
 const crew = atom({ plugin: 'fleet-crew', key: 'crew' } as const, { members: [], error: '' }, { shape: 'crew-1' })
 
 type Config = { include: Include; fleetCommand: string }
@@ -56,13 +57,18 @@ async function pollOnce($: EngineInterface, config: Config, force: boolean): Pro
   await update($, crew, () => next)
 }
 
-async function togglePane($: EngineInterface, config: Config): Promise<boolean> {
+// Above the prompt a pane gets a third of the window at most, or whatever height
+// the person last dragged one to, and `rows` cannot raise either. The full seat
+// can; Esc or typing returns it to its place above the prompt.
+const canDock = (at: CommandPresentation | undefined): boolean => at === undefined || (at.isFullscreen && at.columns >= DOCK_COLUMNS)
+
+async function togglePane($: EngineInterface, config: Config, at: CommandPresentation | undefined): Promise<boolean> {
   if ((await $.ui.panes()).some(p => p.id === PANE)) {
     await $.ui.close({ id: PANE })
     return false
   }
   await poll($, config, true)
-  await $.ui.open({ id: PANE, title: TITLE })
+  await $.ui.open({ id: PANE, title: TITLE, ...(canDock(at) ? {} : { placement: 'full' as const }) })
   return true
 }
 
@@ -83,8 +89,8 @@ export const register: Register = (on, options) => {
     return started
   })
 
-  on('command.run', { command: 'crew' }, async $ => {
-    const isOpen = await togglePane($, config)
+  on('command.run', { command: 'crew' }, async ($, e) => {
+    const isOpen = await togglePane($, config, e.presentation)
     return { text: isOpen ? 'All hands on deck.' : 'Crew dismissed.' }
   })
 

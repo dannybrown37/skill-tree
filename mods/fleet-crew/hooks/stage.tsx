@@ -1,7 +1,7 @@
 import type { ClientSurface } from 'claude-code'
 
 import { FRAME_MS, crewTree } from './draw'
-import type { Room } from './draw'
+import type { Room } from './crew'
 import type { Crew } from '../types'
 
 type State = { tick: number }
