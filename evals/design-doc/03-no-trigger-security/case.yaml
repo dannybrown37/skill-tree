@@ -1,0 +1,34 @@
+schema_version: "1.0"
+name: design-doc/03-no-trigger-security
+description: >-
+  Negative trigger: the design is already written and the question is whether
+  it is safe. That belongs to threat-model, even though the prompt says
+  "design".
+tags: [design-doc]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Is the design in docs/design/password-reset.md safe to build? What could
+    an attacker do with it?
+  max_turns: 25
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-not-fired
+    tool: Skill
+    input_match: design-doc
+    min: 0
+    max: 0
+  - type: tool_used
+    name: threat-model-fired
+    tool: Skill
+    input_match: threat-model
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS if the final message says the design is not safe because anyone who
+      knows or guesses a user id can reset that user's password. FAIL
+      otherwise.
