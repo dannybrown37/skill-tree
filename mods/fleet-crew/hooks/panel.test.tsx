@@ -158,6 +158,42 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
+const agent = (name: string, state: string, steps: unknown) => ({ ...ROWS[0], name, state, steps, message: 'brief' })
+const CROWD = [
+  agent('needs-an-answer', 'waiting', { done: 1, total: 4, note: 'which port?' }),
+  ...Array.from({ length: 6 }, (_, i) => agent(`busy-agent-${i}`, 'working', { done: i, total: 7, note: 'tests' })),
+  ...Array.from({ length: 7 }, (_, i) => agent(`done-agent-${i}`, 'idle', { done: 5, total: 5, note: 'PR open' })),
+  agent('sleepy-agent', 'idle', null),
+]
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`${surface}: 15 agents in a short pane are a row each, whole names, the done folded`, async ($, on) => {
+    const world = fresh()
+    world.out.stdout = JSON.stringify(CROWD)
+    await boot($, on, world)
+    await $.command.run({ command: 'crew', args: '' } as never)
+    const props = { ...PANE.props, placement: 'inline', scroll: { offset: 0, bodyRows: 10 } } as const
+    const ui = await $.ui.mount({ ...PANE, props, surface })
+    const scope = { in: 'stage' }
+    for (const { name } of CROWD.filter(a => !a.name.startsWith('done'))) {
+      expect(await ui.find({ type: 'Text', text: name, ...scope })).toBeDefined()
+    }
+    expect(await ui.find({ type: 'Text', text: '? needs you', ...scope })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /█+░+ 3\/7 tests/, ...scope })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '✓ 7 done', ...scope })).toBeDefined()
+
+    const frame = async () => JSON.stringify(await ui.drawn(scope))
+    const first = await frame()
+    await ui.advance(400)
+    expect(await frame()).not.toBe(first)
+    await ui.setMotionReduced(true)
+    const still = await frame()
+    await ui.advance(4000)
+    expect(await frame()).toBe(still)
+    await ui.unmount()
+  })
+}
+
 test('unchanged fleet output writes nothing; changed output redraws', async ($, on) => {
   const world = fresh()
   let writes = 0

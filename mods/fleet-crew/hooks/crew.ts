@@ -2,6 +2,7 @@ import type { Crew, Member, Mood, Steps } from '../types'
 
 export const SPRITE_W = 8
 export const SPRITE_H = 3
+export const MINI_W = 7
 const BODY_W = 6
 const MAX_MEMBERS = 40
 const MAX_BRIEF = 120
@@ -9,6 +10,16 @@ const MAX_NOTE = 80
 const MAX_TOTAL = 999
 
 type Frame = readonly [string, string, string]
+
+// One line each. busy and party fill MINI_W; the others leave the last column
+// to the mood's mark (MINI_MARK).
+type Mini = {
+  rest: string
+  busy: readonly string[]
+  nap: string
+  party: readonly string[]
+  dizzy: string
+}
 
 type Character = {
   id: string
@@ -20,6 +31,7 @@ type Character = {
   party: readonly Frame[]
   dizzy: Frame
   busyQuips: readonly string[]
+  mini: Mini
 }
 
 // Bodies are BODY_W wide; the two columns right of them are the aura, where
@@ -45,6 +57,13 @@ export const CHARACTERS: Record<string, Character> = {
     ],
     dizzy: [' ,,,, ', '<(@@)>', '~~~~~~'],
     busyQuips: ['making ripples', 'diving deep', 'stirring the lake', 'fishing for bugs', 'blowing bubbles'],
+    mini: {
+      rest: '<(°°)>',
+      busy: ['<(°o)>~', '>(o°)<^', '<(°o)>-'],
+      nap: ',(--),',
+      party: ['<(^^)>*', '~(^^)~ '],
+      dizzy: '<(@@)>',
+    },
   },
   biker: {
     id: 'biker',
@@ -67,6 +86,13 @@ export const CHARACTERS: Record<string, Character> = {
     ],
     dizzy: ['  @   ', ' <|\\  ', '(o)(o)'],
     busyQuips: ['pedaling hard', 'wheels a-spinnin’', 'ringing the bell', 'no hands on the spokes', 'kickstand up!'],
+    mini: {
+      rest: '(o)(o)',
+      busy: ['(-)o(-)', '(\\)o(\\)', '(|)o(|)', '(/)o(/)'],
+      nap: '(_)(_)',
+      party: ['(o)\\o/ ', '(o)/o\\ '],
+      dizzy: '(@)(@)',
+    },
   },
   robot: {
     id: 'robot',
@@ -88,6 +114,13 @@ export const CHARACTERS: Record<string, Character> = {
     ],
     dizzy: ['[@_@] ', '/[=]\\ ', ' d b  '],
     busyQuips: ['tightening bolts', 'beep boop, refactoring', 'oiling the gears', 'rewiring the dotfiles', 'calibrating'],
+    mini: {
+      rest: '[o_o]',
+      busy: ['[o_o]-o', '[0_0]-O', '[o_o]-+'],
+      nap: '[-_-]',
+      party: ['\\[^_^]/', '-[^o^]-'],
+      dizzy: '[@_@]',
+    },
   },
   wizard: {
     id: 'wizard',
@@ -109,6 +142,13 @@ export const CHARACTERS: Record<string, Character> = {
     ],
     dizzy: ['  /\\  ', ' (@@) ', ' /##\\ '],
     busyQuips: ['brewing a spell', 'consulting the tome', 'growing new branches', 'waving the wand', 'reading the runes'],
+    mini: {
+      rest: '^(oo)',
+      busy: ['^(oo)/*', '^(oo)/+', '^(oo)/.'],
+      nap: '^(--)',
+      party: ['\\(^^)/*', '*(^^)* '],
+      dizzy: '^(@@)',
+    },
   },
   climber: {
     id: 'climber',
@@ -129,6 +169,13 @@ export const CHARACTERS: Record<string, Character> = {
     ],
     dizzy: ['  |@  ', '  |\\  ', '  |/\\ '],
     busyQuips: ['on belay', 'chalking up', 'reaching for the next hold', 'clipping in', 'scaling the wall'],
+    mini: {
+      rest: '  |o',
+      busy: ['  |o/  ', '  |\\o  '],
+      nap: '  |(-)',
+      party: ['  |\\o/ ', '  |>o  '],
+      dizzy: '  |@',
+    },
   },
   crab: {
     id: 'crab',
@@ -149,6 +196,13 @@ export const CHARACTERS: Record<string, Character> = {
     ],
     dizzy: ['(\\  /)', '(@..@)', "/ '' \\"],
     busyQuips: ['scuttling through code', 'pinching bugs', 'making sideways progress', 'digging in the sand', 'clacking away'],
+    mini: {
+      rest: '(o..o)',
+      busy: ['(o..o)/', '\\(o..o)'],
+      nap: '(-..-)',
+      party: ['(^..^)/', '\\(^..^)'],
+      dizzy: '(@..@)',
+    },
   },
 }
 
@@ -184,6 +238,14 @@ const AURA: Record<Mood, readonly Frame[]> = {
     ['  ', '  ', '. '],
     ['  ', '  ', '..'],
   ],
+}
+
+const MINI_MARK: Record<Exclude<Mood, 'busy' | 'celebrating'>, readonly string[]> = {
+  tapping: ['?', ' '],
+  napping: ['z', ' ', 'Z'],
+  dizzy: ['@', ' '],
+  gone: [' '],
+  booting: ['.', ' '],
 }
 
 const QUIPS: Record<Exclude<Mood, 'busy'>, readonly string[]> = {
@@ -246,6 +308,14 @@ export const frameFor = (characterId: string, mood: Mood, tick: number): string[
   const body = pick(bodyFrames(characterById(characterId), mood), tick)
   const aura = pick(AURA[mood], tick)
   return body.map((line, i) => line.padEnd(BODY_W).slice(0, BODY_W) + (aura[i] ?? '  '))
+}
+
+export const miniFrameFor = (characterId: string, mood: Mood, tick: number): string => {
+  const { mini } = characterById(characterId)
+  if (mood === 'busy') return pick(mini.busy, tick)
+  if (mood === 'celebrating') return pick(mini.party, tick)
+  const body = mood === 'dizzy' ? mini.dizzy : mood === 'napping' || mood === 'gone' ? mini.nap : mini.rest
+  return body.padEnd(MINI_W - 1) + pick(MINI_MARK[mood], tick)
 }
 
 const hash = (s: string): number => {
@@ -321,21 +391,58 @@ export const parseFleet = (stdout: string, include: Include): Crew => {
   return { members, error: '' }
 }
 
-const namesOf = (members: readonly Member[]): string => {
-  const counts = new Map<string, number>()
-  for (const { name } of members) counts.set(name, (counts.get(name) ?? 0) + 1)
-  return [...counts].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name)).join(', ')
-}
+export type Tally = { mood: Mood; word: string; count: number }
 
-export type RosterLine = { mood: Mood; word: string; names: string }
-
-/** Who is in each state, by name. "working" is always there, so an idle crew says so. */
-export const roster = (members: readonly Member[]): RosterLine[] =>
+/** How many are in each state. "working" is always there, so an idle crew says so. */
+export const tally = (members: readonly Member[]): Tally[] =>
   members.length === 0
     ? []
-    : MOOD_WORD.map(([mood, word]) => ({ mood, word, names: namesOf(members.filter(m => m.mood === mood)) }))
-        .map(line => (line.mood === 'busy' && !line.names ? { ...line, names: 'nobody' } : line))
-        .filter(line => line.names)
+    : MOOD_WORD.map(([mood, word]) => ({ mood, word, count: members.filter(m => m.mood === mood).length })).filter(
+        t => t.count > 0 || t.mood === 'busy',
+      )
+
+const HEADER_ROWS = 1
+export const GAP = 1
+
+export type Layout = { view: 'full' | 'compact'; shown: readonly Member[]; folded: readonly Member[] }
+
+/** Full sprites if all fit in `rows`, else a row per agent; the done share one row if that is still too tall. */
+export const layoutFor = (members: readonly Member[], rows: number): Layout => {
+  // The blank row under the header and between sprites: one per agent.
+  if (HEADER_ROWS + members.length * (SPRITE_H + GAP) <= rows) return { view: 'full', shown: members, folded: [] }
+  const done = members.filter(m => m.mood === 'celebrating')
+  if (HEADER_ROWS + members.length <= rows || done.length < 2) return { view: 'compact', shown: members, folded: [] }
+  return { view: 'compact', shown: members.filter(m => m.mood !== 'celebrating'), folded: done }
+}
+
+/** Every name whole, or none: a cut list hides who is missing. */
+export const foldedLine = (folded: readonly Member[], cols: number): string => {
+  const count = `✓ ${folded.length} done`
+  const named = [count, ...folded.map(m => m.name)].join(' ')
+  return named.length <= cols ? named : count
+}
+
+const GLYPH_W = 1
+const STATE_W = 11
+const MIN_BAR = 4
+const WIDE_BAR = 8
+const MIN_NOTE = 12
+
+export type CompactColumns = { nameW: number; stateW: number; hasWord: boolean; barW: number }
+
+/** Names come first: a narrow pane gives up the note, then the state word, then the bar. */
+export const compactColumns = (members: readonly Member[], cols: number): CompactColumns => {
+  const longest = Math.max(1, ...members.map(m => m.name.length))
+  const nameW = Math.max(1, Math.min(longest, cols - MINI_W - GAP - GAP - GLYPH_W))
+  const left = cols - MINI_W - GAP - nameW
+  const countW = Math.max(0, ...members.map(m => (m.steps ? `${m.steps.done}/${m.steps.total}`.length : 0)))
+  const progress = (bar: number): number => GAP + bar + GAP + countW
+  const hasWord = left >= GAP + STATE_W + progress(MIN_BAR)
+  const stateW = hasWord ? STATE_W : GLYPH_W
+  const spare = left - GAP - stateW
+  const barW = spare >= progress(WIDE_BAR) + GAP + MIN_NOTE ? WIDE_BAR : spare >= progress(MIN_BAR) ? MIN_BAR : 0
+  return { nameW, stateW, hasWord, barW }
+}
 
 // `fleet` is a shell alias, not on PATH, and $.process.run has no shell.
 export const fleetArgv = (option: string, env: { home: string; dotfiles: string }): string[] => {
