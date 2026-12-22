@@ -91,10 +91,11 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const ui = $.ui.resolve(e)
     const value = await read($, crew)
+    const room = { cols: e.props.bodyColumns || 40, rows: e.props.scroll.bodyRows || 24 }
     if ((e.surface === 'terminal' || e.surface === 'desktop') && 'Client' in ui) {
       const { Client } = ui
-      return <Client key="stage" module="./stage.tsx" props={value} />
+      return <Client key="stage" module="./stage.tsx" props={{ crew: value, room }} />
     }
-    return crewTree(ui, value, 0, e.props.bodyColumns || 40)
+    return crewTree(ui, value, 0, room)
   })
 }

@@ -2,20 +2,25 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import {
   CHARACTERS,
+  MINI_W,
   SPRITE_H,
   SPRITE_W,
   characterFor,
+  compactColumns,
   fleetArgv,
+  foldedLine,
   frameFor,
+  layoutFor,
+  miniFrameFor,
   moodFor,
   parseFleet,
   parseSteps,
   quipFor,
   repoFromCwd,
-  roster,
   stepBar,
+  tally,
 } from './crew'
-import type { Mood } from '../types'
+import type { Member, Mood } from '../types'
 
 describe('repoFromCwd', () => {
   const cases: [string, string][] = [
@@ -263,23 +268,105 @@ test('control characters in fleet output never reach a Text', () => {
   expect(m?.steps?.note).toBe('n o')
 })
 
-describe('roster', () => {
-  const m = (name: string, mood: Mood) => ({ name, repo: '', character: 'crab', state: '', mood, brief: '', steps: null })
-  const cases: [string, ReturnType<typeof m>[], [string, string][]][] = [
-    [
-      'names who works and who is idle, the ones that need Danny first',
-      [m('trio', 'napping'), m('music', 'busy'), m('serve', 'tapping')],
-      [['needs you', 'serve'], ['working', 'music'], ['idle', 'trio']],
-    ],
-    ['says so when nobody works', [m('trio', 'napping')], [['working', 'nobody'], ['idle', 'trio']]],
-    ['counts sessions that share a name', [m('a', 'busy'), m('hq', 'napping'), m('hq', 'napping')], [['working', 'a'], ['idle', 'hq ×2']]],
-    ['an empty crew has no lines', [], []],
+const member = (name: string, mood: Mood, steps: Member['steps'] = null): Member => ({
+  name,
+  repo: '',
+  character: 'crab',
+  state: '',
+  mood,
+  brief: '',
+  steps,
+})
+const crewOf = (moods: Partial<Record<Mood, number>>): Member[] =>
+  Object.entries(moods).flatMap(([mood, n]) => Array.from({ length: n }, (_, i) => member(`${mood}-${i}`, mood as Mood)))
+
+describe('tally', () => {
+  const cases: [string, Member[], [string, number][]][] = [
+    ['counts each state, most urgent first', crewOf({ tapping: 1, busy: 4, celebrating: 9, napping: 2 }), [['needs you', 1], ['working', 4], ['done', 9], ['idle', 2]]],
+    ['says so when nobody works', crewOf({ napping: 1 }), [['working', 0], ['idle', 1]]],
+    ['an empty crew has no counts', [], []],
   ]
-  for (const [name, members, lines] of cases) {
+  for (const [name, members, counts] of cases) {
     test(name, () => {
-      expect(roster(members).map(l => [l.word, l.names])).toEqual(lines)
+      expect(tally(members).map(t => [t.word, t.count])).toEqual(counts)
     })
   }
+})
+
+describe('layoutFor', () => {
+  const cases: [string, Partial<Record<Mood, number>>, number, { view: string; shown: number; folded: number }][] = [
+    ['full sprites when they fit exactly', { busy: 3 }, 13, { view: 'full', shown: 3, folded: 0 }],
+    ['compact one row short of full', { busy: 3 }, 12, { view: 'compact', shown: 3, folded: 0 }],
+    ['15 agents in a 30-row dock: a row each', { busy: 5, celebrating: 8, napping: 2 }, 30, { view: 'compact', shown: 15, folded: 0 }],
+    ['a row each when they fit exactly', { busy: 5, celebrating: 8, napping: 2 }, 16, { view: 'compact', shown: 15, folded: 0 }],
+    ['done folds one row short of that', { busy: 5, celebrating: 8, napping: 2 }, 15, { view: 'compact', shown: 7, folded: 8 }],
+    ['a lone done agent keeps its row: folding saves nothing', { busy: 9, celebrating: 1 }, 5, { view: 'compact', shown: 10, folded: 0 }],
+    ['nobody else is ever folded', { tapping: 2, busy: 9, napping: 9 }, 5, { view: 'compact', shown: 20, folded: 0 }],
+    ['an empty crew', {}, 10, { view: 'full', shown: 0, folded: 0 }],
+  ]
+  for (const [name, moods, rows, want] of cases) {
+    test(name, () => {
+      const { view, shown, folded } = layoutFor(crewOf(moods), rows)
+      expect({ view, shown: shown.length, folded: folded.length }).toEqual(want)
+    })
+  }
+
+  test('folding keeps the order of everyone else, and folds only the done', () => {
+    const { shown, folded } = layoutFor(crewOf({ tapping: 1, busy: 2, celebrating: 3, napping: 1 }), 6)
+    expect(shown.map(m => m.name)).toEqual(['tapping-0', 'busy-0', 'busy-1', 'napping-0'])
+    expect(folded.map(m => m.name)).toEqual(['celebrating-0', 'celebrating-1', 'celebrating-2'])
+  })
+})
+
+describe('foldedLine', () => {
+  const done = [member('cov-tarn', 'celebrating'), member('mermaid13', 'celebrating')]
+  const cases: [string, number, string][] = [
+    ['names them when every name fits', 27, '✓ 2 done cov-tarn mermaid13'],
+    ['counts them rather than cut a name', 26, '✓ 2 done'],
+  ]
+  for (const [name, cols, line] of cases) {
+    test(name, () => {
+      expect(foldedLine(done, cols)).toBe(line)
+    })
+  }
+})
+
+describe('compactColumns', () => {
+  const crew = [member('reader-drop-favorite', 'busy', { done: 2, total: 12, note: 'x' }), member('tarn', 'napping')]
+  const cases: [string, number, ReturnType<typeof compactColumns>][] = [
+    ['wide: name, state word, long bar', 80, { nameW: 20, stateW: 11, hasWord: true, barW: 8 }],
+    ['medium: the bar shrinks first', 52, { nameW: 20, stateW: 11, hasWord: true, barW: 4 }],
+    ['narrow: the state is its glyph', 40, { nameW: 20, stateW: 1, hasWord: false, barW: 4 }],
+    ['narrower: just the count', 36, { nameW: 20, stateW: 1, hasWord: false, barW: 0 }],
+    ['a name wider than the pane stops at its edge', 20, { nameW: 10, stateW: 1, hasWord: false, barW: 0 }],
+  ]
+  for (const [name, cols, want] of cases) {
+    test(name, () => {
+      expect(compactColumns(crew, cols)).toEqual(want)
+    })
+  }
+})
+
+describe('mini characters', () => {
+  const moods: Mood[] = ['busy', 'tapping', 'napping', 'celebrating', 'dizzy', 'gone', 'booting']
+  for (const c of Object.values(CHARACTERS)) {
+    test(`${c.id}: every mood is one line of ${MINI_W}, and all but gone move`, () => {
+      for (const mood of moods) {
+        const frames = Array.from({ length: 12 }, (_, tick) => miniFrameFor(c.id, mood, tick))
+        for (const frame of frames) expect([...frame]).toHaveLength(MINI_W)
+        expect(new Set(frames).size > 1).toBe(mood !== 'gone')
+      }
+    })
+  }
+
+  test('each repo keeps its own character', () => {
+    const minis = Object.values(CHARACTERS).map(c => miniFrameFor(c.id, 'busy', 0))
+    expect(new Set(minis).size).toBe(minis.length)
+  })
+
+  test('the still frame of a waiting agent shows its ?', () => {
+    for (const c of Object.values(CHARACTERS)) expect(miniFrameFor(c.id, 'tapping', 0)).toContain('?')
+  })
 })
 
 test('the crew is sorted: needs you, error, working, starting, done, idle, gone', () => {
