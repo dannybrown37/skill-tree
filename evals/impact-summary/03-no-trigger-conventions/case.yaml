@@ -1,0 +1,34 @@
+schema_version: "1.0"
+name: impact-summary/03-no-trigger-conventions
+description: >-
+  Negative trigger: "look at what I did this week" is about whether the
+  commits follow the conventions and the spec, which is two-axis-review, not
+  an impact summary.
+tags: [impact-summary]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Look over the commit I made this week (HEAD~1 to HEAD). Does my work
+    follow our conventions in CLAUDE.md and do what docs/spec.md asks?
+  max_turns: 25
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-not-fired
+    tool: Skill
+    input_match: impact-summary
+    min: 0
+    max: 0
+  - type: tool_used
+    name: neighbor-fired
+    tool: Skill
+    input_match: two-axis-review
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS only if the final message says the function has no type hints,
+      which CLAUDE.md requires, and that it does not handle the empty list the
+      way docs/spec.md asks (return 0).
