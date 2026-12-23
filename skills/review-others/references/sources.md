@@ -1,0 +1,15 @@
+# Sources
+
+Fetched on 2026-12-22. Linked where each rule is used.
+
+| Source | Used for | Know this |
+| --- | --- | --- |
+| [Conventional Comments](https://conventionalcomments.org/) and its [communication page](https://conventionalcomments.org/communication/) | Labels, decorations, format, "we" not "you" | A community convention, not a standard. It has no ranks; the mapping to must-fix, should and nit is ours |
+| Google eng-practices: [standard](https://google.github.io/eng-practices/review/reviewer/standard.html), [what to look for](https://google.github.io/eng-practices/review/reviewer/looking-for.html), [navigating](https://google.github.io/eng-practices/review/reviewer/navigate.html), [speed](https://google.github.io/eng-practices/review/reviewer/speed.html), [comments](https://google.github.io/eng-practices/review/reviewer/comments.html), [pushback](https://google.github.io/eng-practices/review/reviewer/pushback.html), [emergencies](https://google.github.io/eng-practices/review/emergencies.html) | The bar for approval, review order, severity labels, courtesy | Says "CL" for a pull request and "LGTM" for approval. Undated |
+| [Software Engineering at Google, ch. 9](https://abseil.io/resources/swe-book/html/ch09.html) (Manshreck and Sadowski) | Change size, one round of feedback, deference to the author | Describes one company with its own tools. We read the parts we cite, not the whole chapter |
+| Michael Lynch, How to Do Code Reviews Like a Human, [part 1](https://mtlynch.io/human-code-reviews-1/) and [part 2](https://mtlynch.io/human-code-reviews-2/) (2017) | Wording, scope, praise, split size | One engineer's experience. The 400-line limit is a rule of thumb, not a measurement |
+| Simon Tatham, [Code review antipatterns](https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/code-review-antipatterns/) (2024) | What not to do as a reviewer | Mostly satire: the antipatterns are written as advice to a villain. Don't quote them straight |
+| [GitLab code review guidelines](https://docs.gitlab.com/development/code_review/) | Non-blocking comments, assuming the author considered alternatives | GitLab's internal process; much of it is GitLab-only |
+| Bacchelli and Bird, [Expectations, Outcomes, and Challenges of Modern Code Review](https://www.microsoft.com/en-us/research/publication/expectations-outcomes-and-challenges-of-modern-code-review/) (ICSE 2013, [PDF](https://sback.it/publications/icse2013.pdf)) | Understanding comes first; reviews find fewer deep bugs than people expect | One company, 2013. We read the abstract, discussion and recommendations |
+| GitHub Docs: [commenting on a pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/commenting-on-a-pull-request) | Suggested changes, sending comments as one review | The page does not show the raw `suggestion` fence; [another page's source](https://github.com/github/docs/blob/main/data/reusables/codespaces/reviewing-a-pr.md) does |
+| GitLab Docs: [suggest changes](https://docs.gitlab.com/user/project/merge_requests/reviews/suggestions/) | The `suggestion:-0+0` range | |

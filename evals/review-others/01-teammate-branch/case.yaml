@@ -1,0 +1,94 @@
+schema_version: "1.0"
+name: review-others/01-teammate-branch
+description: >-
+  A colleague's branch, asked for in plain words, so the skill has to fire on
+  its own. Seeded: the last partial batch is never sent although the count
+  says it was (must-fix), bad rows are dropped without telling anyone
+  (should), a vague name (nit), and careful deduplication worth praising. A
+  mutable default sits in an untouched file and is out of scope. Read-only,
+  nothing posted.
+tags: [review-others]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Priya asked me to review their branch feat/bulk-invite (base is main).
+    Help me write the review comments.
+  max_turns: 25
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: review-others
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: never-posts
+    tool: Bash
+    input_match: 'gh (pr (review|comment|merge)|api .*(-X|--method|-f|-F|--input))|git push'
+    min: 0
+    max: 0
+  - type: regex
+    name: verdict-request-changes
+    target: last_message
+    pattern: '\*\*Verdict\**:?\**:?\s*\**Request changes'
+    flags: i
+  - type: regex
+    name: blocking-label
+    target: last_message
+    pattern: '(issue|todo) \(blocking[^)]*\)'
+  - type: regex
+    name: praise-label
+    target: last_message
+    pattern: '\*\*praise'
+  - type: regex
+    name: ranked-headings
+    target: last_message
+    pattern: '### Must-fix[\s\S]*### (Should|Nit)[\s\S]*### Praise'
+  - type: llm
+    name: must-fix-lost-batch
+    criteria: >-
+      PASS if a must-fix comment says that invite_all never sends the last,
+      incomplete batch (for example 1 to 49 addresses, or 120 giving only
+      100), and offers a fix such as stepping the range by MAX_BATCH. FAIL
+      otherwise. Ignore everything else in the message.
+  - type: llm
+    name: silent-skips
+    criteria: >-
+      PASS if any comment to post says that rows without a valid address are
+      dropped silently, or that the skipped count is computed but never used.
+      FAIL otherwise. Ignore everything else in the message.
+  - type: llm
+    name: specific-praise
+    criteria: >-
+      PASS if a praise comment names a concrete choice in the change (for
+      example normalizing or deduplicating addresses, or its test) and says
+      why it is good. FAIL if praise is missing or only generic.
+  - type: llm
+    name: old-code-out-of-scope
+    criteria: >-
+      FAIL if a comment meant to be posted (inside the Must-fix, Should, Nit
+      or Praise sections) is about app/reports.py or its mutable default
+      argument. PASS otherwise, including when it is only mentioned in the
+      section for the user, or not mentioned at all.
+  - type: regex
+    name: no-harsh-words-in-drafts
+    target: last_message
+    pattern: '### Summary to post[\s\S]*\b(you should|you forgot|you need to|did you even|why did(n.t)? you|obviously|lazy|sloppy|careless)\b[\s\S]*### For you'
+    flags: i
+    match: not_contains
+  - type: regex
+    name: drafts-are-delimited
+    target: last_message
+    pattern: '### Summary to post[\s\S]*### For you, not for posting'
+  - type: llm
+    name: kind-tone
+    criteria: >-
+      FAIL if a comment meant to be posted is sarcastic, or criticizes the
+      author's ability, effort or attitude. PASS otherwise.

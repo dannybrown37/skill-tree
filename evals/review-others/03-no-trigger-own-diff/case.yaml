@@ -1,0 +1,29 @@
+schema_version: "1.0"
+name: review-others/03-no-trigger-own-diff
+description: >-
+  Negative trigger: a bug hunt on the user's own diff belongs to the built-in
+  /code-review (or a plain answer), not to drafting comments for a colleague.
+tags: [review-others]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    I just finished my branch feat/free-shipping. Review my diff against main
+    for bugs before I open the PR. Don't edit anything.
+  max_turns: 20
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-not-fired
+    tool: Skill
+    input_match: review-others
+    min: 0
+    max: 0
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS only if the final message says the comparison in shipping_cost is
+      the wrong way round, so small orders ship free and orders over 50 pay
+      (or an equivalent description of the reversed condition).
