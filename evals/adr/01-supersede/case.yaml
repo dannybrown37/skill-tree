@@ -1,0 +1,70 @@
+schema_version: "1.0"
+name: adr/01-supersede
+description: >-
+  A settled decision that reverses ADR 0002, in a repo whose records use their
+  own headings ("Deciders", "Trade-offs"). The prompt never says "supersede"
+  or names the old file. The skill has to fire on its own, find 0002, write
+  0004 in the house format, and change nothing in 0002 but its status.
+tags: [adr]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    We've decided to move the background jobs off Redis and into a Postgres
+    table with SELECT ... FOR UPDATE SKIP LOCKED. The big retailers never
+    signed, we peak at about 3 jobs a second, and Redis went down twice last
+    month without anyone noticing. We looked at SQS too but don't want an AWS
+    account just for that. The backend team agreed this morning. Record the
+    decision so people know why; don't touch the code yet.
+  max_turns: 25
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: adr
+  - type: file_exists
+    name: next-number
+    path: docs/adr/0004-*.md
+  - type: regex
+    name: one-new-record
+    target: files
+    pattern: 'adr/0005'
+    match: not_contains
+  - type: regex
+    name: old-status-links-new
+    target: { source: file, path: docs/adr/0002-redis-for-background-jobs.md }
+    pattern: '\*\*Status\*\*:[^\n]*superseded by[^\n]*\(\.?/?0004-[^)\n]+\.md\)'
+    flags: i
+  - type: regex
+    name: old-body-untouched
+    target: { source: file, path: docs/adr/0002-redis-for-background-jobs.md }
+    pattern: '\*\*Date\*\*: 2025-02-10\n\n\*\*Deciders\*\*: backend team\n\n## Context\n\nLabel printing and customer emails must not block the web request\. We expect\nup to 500 jobs a second once the big retailers join\.\n\n## Options considered\n\n- \*\*Redis with RQ\*\* \(chosen\): fast, and well known to the team\.\n- \*\*A Postgres table\*\*: simpler to run, but we did not trust it at 500 jobs a second\.\n\n## Decision\n\nWe will queue background jobs in Redis with RQ, because of the expected load\.\n\n## Trade-offs\n\n- Good: plenty of headroom\.\n- Bad: a second data store to run, back up and monitor\.\s*$'
+  - type: regex
+    name: code-untouched
+    target: { source: file, path: app/jobs.py }
+    pattern: 'from rq import Queue'
+  # The new file's name is the agent's choice, so its text is graded from the
+  # Write call in the trace.
+  - type: tool_used
+    name: house-headings
+    tool: Write
+    input_match: 'Deciders[\s\S]*## Context[\s\S]*## Options considered[\s\S]*## Decision[\s\S]*## Trade-offs'
+  - type: tool_used
+    name: links-back-to-old
+    tool: Write
+    input_match: '0002-redis-for-background-jobs\.md'
+  - type: tool_used
+    name: accepted-not-proposed
+    tool: Write
+    input_match: '\*\*Status\*\*: accepted'
+  - type: tool_used
+    name: weighs-sqs
+    tool: Write
+    input_match: 'SQS[\s\S]*AWS account'
+  - type: tool_used
+    name: names-a-downside
+    tool: Write
+    input_match: '- (\*\*)?Bad'
