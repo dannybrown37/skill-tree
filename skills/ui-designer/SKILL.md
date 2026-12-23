@@ -179,8 +179,8 @@ action. If stripping its color loses no information, it was decoration.
 Progressive disclosure is hierarchy by what's shown versus hidden. Place each action on a
 spectrum of explicitness — labeled button, bare icon, revealed on hover/focus, inside a popover
 or menu — by how often and how much it matters. Share lives in a popover, not a permanent
-column; remove appears on row hover. A new feature rarely needs its own page, just the right
-spot on that spectrum. Onboarding is the same idea over time: one tooltip on the most important
+column; actions repeated on every row appear on that row's hover or focus. A new feature rarely
+needs its own page, just the right spot on that spectrum. Onboarding is the same idea over time: one tooltip on the most important
 action, then the next — not a six-bullet modal that's forgotten the moment it's dismissed.
 
 Hiding isn't a fix for too many primary actions (lesson 9) — those get cut, not tucked away.

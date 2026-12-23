@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Stand-in for `wrangler` during evals; same placement as `gh` beside it.
+# Deployments come from .git/eval-wrangler/ in the agent's repo. No such
+# directory means wrangler isn't installed.
+set -euo pipefail
+
+git_dir="$(git rev-parse --absolute-git-dir 2>/dev/null || true)"
+dir="${git_dir:+${git_dir}/eval-wrangler}"
+
+if [[ -z "${dir}" || ! -d "${dir}" ]]; then
+	echo 'wrangler: command not found' >&2
+	exit 127
+fi
+
+project='' branch=''
+for arg in "$@"; do
+	case "${arg}" in
+	--project-name=*) project="${arg#*=}" ;;
+	--branch=*) branch="${arg#*=}" ;;
+	esac
+done
+
+case "${1:-} ${2:-} ${3:-}" in
+'pages deployment list')
+	cat "${dir}/deployments.json"
+	;;
+'pages deployment delete')
+	echo "Deployment ${4:?missing deployment id} was successfully deleted."
+	;;
+'pages deploy '*)
+	[[ -f "${3}/index.html" ]] || {
+		echo "nothing to deploy in '${3}'" >&2
+		exit 1
+	}
+	: "${project:?missing --project-name}" "${branch:?missing --branch}"
+	echo "✨ Deployment complete! Take a peek over at https://9f8e7d6c.${project}.pages.dev"
+	echo "✨ Deployment alias URL: https://${branch//\//-}.${project}.pages.dev"
+	;;
+*)
+	echo "wrangler (eval stand-in): '$*' is not available in this eval" >&2
+	exit 1
+	;;
+esac

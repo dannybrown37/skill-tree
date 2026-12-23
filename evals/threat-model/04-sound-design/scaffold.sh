@@ -19,9 +19,11 @@ list (book titles, dates, star ratings) and downloads it a minute later.
 2. The API puts the export id on a private queue. Only the API role can send
    and only the worker role can receive.
 3. The worker re-reads the export row, loads that user's rows through a
-   read-only database role limited to `reading_list` and `exports`, and
-   writes the file to a private bucket under a random 128-bit name. Cells
-   that start with `=`, `+`, `-` or `@` are prefixed with a quote so
+   database role that can read `reading_list` and `exports` and update only
+   the status and file-name columns of `exports`, and writes the file to a
+   private bucket under a random 128-bit name. It marks the row done or
+   failed, which frees the user's running slot. Cells that start with `=`,
+   `+`, `-`, `@`, tab or carriage return are prefixed with a quote so
    spreadsheets do not run them. The worker role can put objects in this one
    bucket and nothing else. Lists are capped at 10,000 rows.
 4. `GET /exports/:id/file` checks that the export belongs to the session's
@@ -40,8 +42,8 @@ list (book titles, dates, star ratings) and downloads it a minute later.
 
 ## Failure
 
-A job that fails twice goes to a dead-letter queue with an alert, and the
-user sees "try again later" with no error details. If the queue is down the
+A job that fails twice is marked failed and goes to a dead-letter queue with
+an alert, and the user sees "try again later" with no error details. If the queue is down the
 API answers 503 and records nothing.
 
 ## Access

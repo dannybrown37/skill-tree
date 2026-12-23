@@ -11,3 +11,5 @@ grok what you're trying to say.
 
 Say what each technical term means, in plain words, the first time you use it. That
 includes the ones that feel obvious: "idempotent (safe to run twice)".
+
+If the steps have an order, say why: what goes wrong if a step moves earlier or later.

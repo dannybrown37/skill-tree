@@ -46,7 +46,7 @@ eval skill="" *flags:
     usage() {
         echo "usage: just eval <skill|all> [flags...]  (flags go to claude plugin eval, or to evals/<skill>/run.py)" >&2
         echo "suites: ${suites[*]}" >&2
-        echo "all: every claude plugin eval suite in one run (not handoff), -j 4, capped at \$40" >&2
+        echo "all: every claude plugin eval suite in one run (not handoff), -j 4, capped at \$60" >&2
         exit 2
     }
     skill="${1:-}"
@@ -76,9 +76,9 @@ eval skill="" *flags:
         exit "${status}"
     fi
     # `all` runs every case in one process so -j can overlap suites; the cost
-    # cap is there because a full pass (90 cases) is ~$30, over two usage-limit windows.
+    # cap is there because a full pass (115 cases) is ~$43, about one 5-hour usage window.
     if [[ "${skill}" == all ]]; then
-        scope=(-j 4 --max-cost-usd 40)
+        scope=(-j 4 --max-cost-usd 60)
         suite_dir=evals
     else
         scope=(--tag "${skill}")

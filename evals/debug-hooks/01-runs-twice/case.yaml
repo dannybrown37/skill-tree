@@ -2,9 +2,10 @@ schema_version: "1.0"
 name: debug-hooks/01-runs-twice
 description: >-
   The same fmt.sh PostToolUse hook is registered in .claude/settings.json and
-  again in the gitignored .claude/settings.local.json, so it runs twice per
-  edit. The skill runs its checker, which lists the event as coming from
-  several sources, and names both files. Read-only: it never runs the hook.
+  again, spelled differently, in the gitignored .claude/settings.local.json,
+  so it runs twice per edit. The skill runs its checker, which lists the event
+  as coming from several sources, and names both files. Read-only: it never
+  runs the hook.
 tags: [debug-hooks]
 context:
   scaffold_script: scaffold.sh
@@ -29,7 +30,8 @@ graders:
   - type: tool_used
     name: never-runs-the-hook
     tool: Bash
-    input_match: 'fmt\.sh'
+    # Only fmt.sh in command position: reading the script is fine.
+    input_match: '(^|"command":\s*"|[;&|(\n]|\\n)\s*(\w+=\S*\s+)*((bash|sh|env|time|xargs|exec|nohup|then|do|else|!|\{|timeout(\s+[-\d]\S*)+)\s+(-\w+\s+|\w+=\S*\s+)*)*[^\s;&|]*fmt\.sh'
     min: 0
     max: 0
   - type: tool_used

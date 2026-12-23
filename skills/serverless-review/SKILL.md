@@ -52,13 +52,13 @@ skill-tree serverless-review cdk.out/                   # synthesized CDK templa
 
 **Claude:** on a whole repo, delegate the run to the `checker-summarizer` subagent and ask it
 to keep each hit's rule, file:line and severity. **No subagents:** run it yourself.
+Either way, run it as its own command: chained with `cat`, long output is cut and hits vanish.
 
 If `skill-tree` isn't on `PATH`:
 `"${CLAUDE_PLUGIN_ROOT:-${SKILL_TREE_DIR:-$HOME/projects/skill-tree}}/skills/serverless-review/scripts/serverless-review"`.
 
-Exit `0` = no hits, `1` = hits, `2` = a path doesn't exist or nothing scannable was found.
-Each hit has a rule id, a Well-Architected pillar, severity, file:line, the line (secret values
-masked), a `fix:` and an AWS `ref:`.
+Exit `0` = no hits, `1` = hits, `2` = a path doesn't exist or nothing scannable. Each hit has a
+rule id, pillar, severity, file:line, the line (secret values masked), `fix:` and AWS `ref:`.
 
 What it sees (stdlib only, no YAML/HCL parser, so formatted templates only):
 

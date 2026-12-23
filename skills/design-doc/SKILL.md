@@ -78,7 +78,8 @@ Use [references/options.md](references/options.md). In short:
 
 - Two or three options, each one able to meet the goals. No straw men.
 - Judge them all by the same few things, taken from the goals.
-- Every option has a real cost, including the one you pick.
+- Every option has a real cost, including the one you pick. Keep the table's *Main cost* row and
+  fill it for each option; a gain goes in the goal rows.
 - Pick one. Say what tipped it, what you give up, and what fact would change your mind.
 
 ## 5. Write the page

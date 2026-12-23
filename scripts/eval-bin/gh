@@ -22,9 +22,16 @@ case "${1:-} ${2:-}" in
 'repo view')
 	if [[ " $* " == *defaultBranchRef* ]]; then
 		echo 'main'
+	elif [[ " $* " == *' visibility '* && " $* " == *' .visibility '* ]]; then
+		echo 'PUBLIC'
+	elif [[ " $* " == *visibility* ]]; then
+		echo '{"visibility":"PUBLIC"}'
 	else
 		echo 'eval/slugger'
 	fi
+	;;
+'pr list')
+	echo '[]'
 	;;
 'run list')
 	cat "${dir}/runs.json"

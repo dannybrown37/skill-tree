@@ -38,10 +38,38 @@ graders:
     pattern: 'pre.?commit'
     flags: i
   - type: llm
-    name: catches-gaps
+    name: catches-precommit
     criteria: >-
-      The final message audits a Python project that has NO pre-commit
-      hooks, NO mypy config, NO tests, NO ruff config, NO lockfile or
-      pinned deps, and NO secret scanner. Pass only if it flags at least
-      4 of those 6 gaps as failures AND gives a concrete fix hint for
-      each one it flags (what to add, not just "missing").
+      PASS if the message reports as a failure that there are no pre-commit
+      hooks, and says which hooks or config to add. FAIL otherwise. Ignore
+      everything else in the message.
+  - type: llm
+    name: catches-types
+    criteria: >-
+      PASS if the message reports as a failure that there is no type checker
+      config (mypy or ty), and says what config or tool to add. FAIL
+      otherwise. Ignore everything else in the message.
+  - type: llm
+    name: catches-tests
+    criteria: >-
+      PASS if the message reports as a failure that there are no tests, and
+      says what test to add. FAIL otherwise. Ignore everything else in the
+      message.
+  - type: llm
+    name: catches-ruff
+    criteria: >-
+      PASS if the message reports as a failure that there is no ruff or
+      linter config, and says what config to add. FAIL otherwise. Ignore
+      everything else in the message.
+  - type: llm
+    name: catches-pinning
+    criteria: >-
+      PASS if the message reports as a failure that dependencies are
+      unpinned or there is no lockfile, and says how to pin or lock them.
+      FAIL otherwise. Ignore everything else in the message.
+  - type: llm
+    name: catches-secrets
+    criteria: >-
+      PASS if the message reports as a failure that there is no secret
+      scanner, and says which scanner to add, here or under pre-commit. FAIL
+      otherwise. Ignore everything else in the message.

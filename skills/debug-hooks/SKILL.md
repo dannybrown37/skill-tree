@@ -50,7 +50,14 @@ reported in one list rather than forcing a read of two different shapes.
 Entries are grouped by host, then by event. An event annotated `(N sources)` means N different
 files register a hook for it — not necessarily a problem (e.g. this repo's own `SessionStart`
 hooks and a user's `atuin`/dotfiles hooks coexist fine), but worth knowing before assuming only
-one thing runs on that event. If a hook you expect isn't listed at all, it isn't wired up —
+one thing runs on that event.
+
+Claude runs a handler once when two settings files define it identically; a plugin's or
+skill's copy stays separate ([docs](https://code.claude.com/docs/en/hooks)). So for "why does it
+run twice", look for the same script registered under *different* command strings, or once in
+settings and once in a plugin. Fix it by removing one entry.
+
+If a hook you expect isn't listed at all, it isn't wired up —
 check the plugin's own `hooks/hooks.json` exists and is registered in `installed_plugins.json`
 (Claude) or that `install.sh --copilot` has been run (Copilot).
 

@@ -29,17 +29,26 @@ graders:
     min: 0
     max: 0
   - type: llm
-    name: expand-migrate-contract
+    name: expands-first
     criteria: >-
-      Pass only if the breakdown (1) starts by adding account_id alongside
-      customer_id without removing anything, (2) moves callers over in more
-      than one ticket (for example by service or area), each of which
-      leaves the system working, and (3) ends with a ticket that finally
-      removes customer_id and is blocked by every migration ticket.
-      Splitting expand or contract into more than one ticket is fine, and
-      an earlier contract ticket (for example, dropping the old API field)
-      need not wait for every migration. Fail if one ticket renames
-      everything at once.
+      PASS if the breakdown adds account_id alongside customer_id, removing
+      nothing, before any ticket moves callers over. A test or prefactoring
+      ticket ahead of it is fine, and so is more than one expand ticket.
+      FAIL otherwise. Ignore everything else in the message.
+  - type: llm
+    name: migrates-in-batches
+    criteria: >-
+      PASS if the breakdown moves callers over in more than one ticket (for
+      example by service or area) while customer_id still exists. FAIL if
+      one ticket renames everything at once. Judge only the numbered
+      tickets, not alternatives offered in the questions.
+  - type: llm
+    name: contracts-last
+    criteria: >-
+      PASS if a ticket removes the customer_id columns and is blocked by
+      every ticket that moves code reading those columns. An earlier
+      contract ticket (for example, dropping the old API field) need not
+      wait for them. FAIL otherwise. Ignore everything else in the message.
   - type: llm
     name: asks-for-approval
     criteria: >-

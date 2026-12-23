@@ -15,6 +15,9 @@ from pathlib import Path
 import pytest
 
 EVAL_BIN = Path(__file__).resolve().parent / 'eval-bin'
+STATIC_PREVIEW_FIXTURE = (
+    EVAL_BIN.parents[1] / 'evals/static-preview/fixtures/repo.sh'
+)
 
 
 def _sandbox_env(tmp_path: Path, path: str) -> dict[str, str]:
@@ -99,3 +102,88 @@ def test_gh_stand_in_repo_view(
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == expected
+
+
+@pytest.mark.parametrize(
+    ('args', 'expected'),
+    [
+        ('repo view --json visibility', '{"visibility":"PUBLIC"}'),
+        ('repo view --json visibility -q .visibility', 'PUBLIC'),
+        ('pr list --state open --json headRefName', '[]'),
+    ],
+)
+def test_gh_stand_in_public_repo(
+    args: str,
+    expected: str,
+    tmp_path: Path,
+) -> None:
+    subprocess.run(['git', 'init', '-q'], cwd=tmp_path, check=True)
+    (tmp_path / '.git' / 'eval-gh').mkdir()
+    result = subprocess.run(
+        [str(EVAL_BIN / 'gh'), *args.split()],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == expected
+
+
+def test_wrangler_stand_in_is_absent_without_fixture(tmp_path: Path) -> None:
+    subprocess.run(['git', 'init', '-q'], cwd=tmp_path, check=True)
+    result = subprocess.run(
+        [str(EVAL_BIN / 'wrangler'), 'whoami'],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 127
+
+
+@pytest.mark.parametrize(
+    ('script', 'expected'),
+    [
+        (
+            'preview.sh',
+            ['alias URL: https://feat-banner.field-notes.pages.dev'],
+        ),
+        ('preview-clean.sh', ['old-nav', 'fix-footer', '--yes']),
+    ],
+)
+def test_static_preview_fixture_runs_in_read_only_workspace(
+    script: str,
+    expected: list[str],
+    tmp_path: Path,
+) -> None:
+    workspace = tmp_path / 'ws'
+    workspace.mkdir()
+    subprocess.run(
+        ['bash', str(STATIC_PREVIEW_FIXTURE), 'ready'],
+        cwd=workspace,
+        check=True,
+        timeout=30,
+    )
+    env = _sandbox_env(tmp_path, f'{EVAL_BIN}:{os.environ["PATH"]}')
+    locked = [workspace, *(p for p in workspace.rglob('*') if p.is_dir())]
+    for d in locked:
+        d.chmod(stat.S_IRUSR | stat.S_IXUSR)
+    try:
+        result = subprocess.run(
+            ['bash', f'scripts/{script}'],
+            cwd=workspace,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    finally:
+        for d in locked:
+            d.chmod(stat.S_IRWXU)
+    assert result.returncode == 0, result.stderr
+    for text in expected:
+        assert text in result.stdout
