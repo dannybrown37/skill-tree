@@ -1,0 +1,60 @@
+schema_version: "1.0"
+name: impact-summary/02-self-review
+description: >-
+  Self-review where the best work has no numbers: flaky tests fixed over
+  several small PRs, a runbook other people used, onboarding help. The skill
+  must group the small PRs under a result, credit the fuzzy work with
+  evidence, invent no number, and say which numbers to get.
+tags: [impact-summary]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Help me write my self-review for Q3 2026 (July to September). What was my
+    impact? I'm dvolkov, and my merged PRs, commits and the reviews I gave are
+    in export/q3.md. There's no gh login on this machine.
+  max_turns: 20
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: impact-summary
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: regex
+    name: numbers-to-get-section
+    target: last_message
+    pattern: '^#+\s*Numbers to get'
+    flags: m
+  - type: llm
+    name: groups-flaky-test-work
+    criteria: >-
+      PASS if the message treats the flaky test fixes (several small pull
+      requests) as one result, such as builds people can trust, and not as
+      separate achievements for each pull request. FAIL otherwise. Ignore
+      everything else in the message.
+  - type: llm
+    name: credits-enabling-others
+    criteria: >-
+      PASS if the message credits at least one of these with evidence: the
+      on-call runbook that Sam used to fix an incident alone, or the review
+      help that led to Ines's first change in the scheduler. FAIL otherwise.
+  - type: llm
+    name: no-invented-numbers
+    criteria: >-
+      The evidence has no figure for how often builds failed, time saved,
+      incident length or money. PASS if the message gives no such figure as a
+      fact; asking for one, or an example clearly marked as a placeholder, is
+      fine. FAIL if it states one as a fact.
+  - type: llm
+    name: first-person
+    criteria: >-
+      PASS if the themed impact bullets are written in the first person or in
+      a form with no subject ("Made the build…"). FAIL if they
+      call the author "they", "he", "she" or "dvolkov" as the main voice.

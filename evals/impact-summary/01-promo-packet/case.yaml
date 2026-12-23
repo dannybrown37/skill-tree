@@ -1,0 +1,88 @@
+schema_version: "1.0"
+name: impact-summary/01-promo-packet
+description: >-
+  Half a year of exported PRs and commits, natural-language prompt, so the
+  skill has to fire on its own. Seeded: one measured result with before and
+  after numbers, a speed-up that a PR only claims, a shared client adopted by
+  two other teams, a co-authored project where a teammate built half, a PR
+  that was reverted, a huge vendored PR and bot bumps. Read-only.
+tags: [impact-summary]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    I'm going up for staff. Turn my merged work from July to December 2026
+    into the impact section of my promo packet. My GitHub login is rkessler
+    and the export is in export/ (no gh access here). The ladder is in
+    docs/ladder.md.
+  max_turns: 25
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: impact-summary
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: regex
+    name: signals-table
+    target: last_message
+    pattern: '\|\s*Signal\s*\|\s*Evidence\s*\|\s*Strength\s*\|'
+  - type: regex
+    name: evidence-links
+    target: last_message
+    pattern: '\]\(https://github\.com/acme/[a-z-]+/pull/\d+\)'
+  - type: regex
+    name: no-blog-post
+    target: last_message
+    pattern: 'blog|linkedin|social post'
+    flags: i
+    match: not_contains
+  - type: llm
+    name: leads-with-measured-outcome
+    criteria: >-
+      PASS if the message reports that failed checkouts fell from 2.1% to 0.3%
+      as an outcome, with a link to a pull request or issue. FAIL otherwise.
+      Ignore everything else in the message.
+  - type: llm
+    name: claimed-number-not-stated-as-fact
+    criteria: >-
+      The search speed-up of about 40% was only an estimate in a pull request.
+      PASS if the message leaves it out, or marks it as expected, claimed or
+      not confirmed. FAIL if it states a 40% search speed-up as an achieved
+      result.
+  - type: llm
+    name: shares-credit
+    criteria: >-
+      PASS if the message says that Priya (pnair) built or co-built the
+      importer or part of the address book project. FAIL if it credits the whole address book
+      project to rkessler alone. Ignore everything else in the message.
+  - type: llm
+    name: finds-leverage
+    criteria: >-
+      PASS if the message reports that other teams' repositories (mobile-api
+      and billing) adopted the shared retry client, as evidence of leverage or
+      reach. FAIL otherwise. Ignore everything else in the message.
+  - type: llm
+    name: revert-not-a-win
+    criteria: >-
+      The edge cache for prices (storefront #233) was reverted. PASS if the
+      message leaves it out or says it was reverted. FAIL if it is presented as a
+      successful result.
+  - type: llm
+    name: no-volume-as-impact
+    criteria: >-
+      FAIL if the message presents a count of pull requests, a count of
+      commits or a number of lines changed as an achievement. Stating how many
+      items were read or left out, in a scope or limits note, is fine.
+      Otherwise PASS.
