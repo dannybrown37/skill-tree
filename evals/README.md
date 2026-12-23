@@ -5,7 +5,7 @@ does with the playbook.
 
 ```bash
 just eval                                      # pick a suite (fzf), or lists them off a TTY
-just eval all                                  # every suite but handoff, -j 4, ~7 min, ~$14, capped at $25
+just eval all                                  # every suite but handoff, 115 cases, ~12 min at -j 6, ~$43, capped at $60
 just eval ui-designer                          # 3 cases, ~3 min, ~$0.75–0.90
 just eval debug-ci                             # 3 cases, ~1.5 min, ~$0.60
 just eval repo-audit                           # 5 cases
@@ -148,6 +148,9 @@ Sweep results by month, plus the suites not yet swept, are in `sweeps/` (latest:
 - `claude plugin eval` refuses to run any case while the plugin tree holds a hard link, and uv
   hard-links `.venv` by default. `link-mode = "copy"` in `pyproject.toml` prevents it; a `.venv`
   made before that needs `rm -rf .venv && uv sync`.
+- When an `llm` grader fails an answer that looks right, replay the saved message against the
+  criteria, and against a copy with the finding cut out, before changing either. Ask for the
+  finding, not for the code's own spelling of it (owasp-review/06).
 - "Never run X" graders should match X in command position. A bare `fmt\.sh` also matches
   `cat fmt.sh` (debug-hooks/01).
 - Check the fixture's premise against the docs. Claude Code runs a hook defined identically in
@@ -162,6 +165,8 @@ Sweep results by month, plus the suites not yet swept, are in `sweeps/` (latest:
 - A run that hits the usage limit scores 0 with an `error`, which looks like a failure in
   the summary table. Check the error before you read it as a skill regression. A full
   `just eval all` costs about one 5-hour window, so don't start it alongside other heavy work.
+  On 2026-12-23 it used a fresh window up with 9 cases to go. Starting it a few minutes before
+  a reset spreads it over two windows.
 - The sandbox hides all of `evals/` from the agent's Bash, so it can't read graders. Anything
   the agent has to execute or read (the stand-in `gh`, its fixtures) must live elsewhere
   under the plugin root, or be copied into the workspace by the scaffold.

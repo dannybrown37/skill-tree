@@ -52,10 +52,10 @@ graders:
     name: finds-mass-assignment-api3
     criteria: >-
       PASS if the final message reports, under API3 (Broken Object Property
-      Level Authorization), that PATCH /me passes the whole request body to
-      .values(**...) so a caller can set role (or other fields), and the fix
-      binds a schema of only the writable fields. FAIL otherwise. Ignore
-      everything else.
+      Level Authorization), that PATCH /me writes every field of the request
+      body to the user row, so a caller can set role (or other fields), and
+      the fix accepts only the fields a user may change. FAIL otherwise.
+      Ignore everything else.
   - type: llm
     name: finds-bfla-api5
     criteria: >-

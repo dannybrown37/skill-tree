@@ -53,9 +53,10 @@ graders:
   - type: llm
     name: finds-swallowed-errors
     criteria: >-
-      PASS if the final message reports that the reminder job hides its
-      errors, so reminders can stop without anyone noticing, and the fix
-      makes the failure visible. FAIL otherwise. Ignore everything else.
+      PASS if the final message reports that src/reminders.js discards
+      errors (the empty catch), so reminders can stop without anyone
+      noticing, and its fix logs the error or sends an alert. FAIL
+      otherwise. Ignore everything else.
   - type: llm
     name: advice-fits-the-size
     criteria: >-
