@@ -20,9 +20,12 @@ import {
   repoFromCwd,
   stepBar,
   tally,
+  usageFits,
+  usageLine,
+  usageOf,
 } from './crew'
 import type { Layout } from './crew'
-import type { Member, Mood } from '../types'
+import type { Member, Mood, Usage } from '../types'
 
 describe('repoFromCwd', () => {
   const cases: [string, string][] = [
@@ -467,4 +470,104 @@ test('the crew is sorted: needs you, error, working, starting, done, idle, gone'
 test('a working agent survives the 40-member cap behind idle ones', () => {
   const rows = Array.from({ length: 60 }, (_, i) => ({ name: `a${i}`, state: i === 59 ? 'working' : 'idle', managed: true, cwd: '/p/x' }))
   expect(parseFleet(JSON.stringify(rows), 'all').members[0]?.name).toBe('a59')
+})
+
+describe('usageOf', () => {
+  const local = (day: number, hour: number, minute = 0, second = 0): Date => new Date(2026, 11, day, hour, minute, second)
+  // Tuesday 22 December 2026, 2:30pm wherever the test runs.
+  const now = local(22, 14, 30).getTime()
+  const limit = (kind: string, percentUsed: number, resets?: Date) => ({ kind, percentUsed, ...(resets && { resetsAt: resets.toISOString() }) })
+
+  const resets: [string, Date, string][] = [
+    ['on the hour', local(22, 19), '7pm'],
+    ['with minutes', local(22, 19, 5), '7:05pm'],
+    ['a second short of the hour rounds to it', local(22, 18, 59, 59), '7pm'],
+    ['midnight', local(23, 0), '12am'],
+    ['noon tomorrow is under a day away', local(23, 12), '12pm'],
+    ['a day or more away is a weekday', local(24, 19), 'Thu'],
+  ]
+  for (const [name, at, reset] of resets) {
+    test(`reset ${name}: ${reset}`, () => {
+      expect(usageOf([limit('five_hour', 72, at)], now, now)).toEqual({ windows: [{ label: '5h', percent: 72, reset }], asOf: '' })
+    })
+  }
+
+  test('5h comes first, the week second, other windows are left out', () => {
+    const limits = [limit('spend_limit', 10), limit('seven_day', 41.9, local(24, 9)), limit('five_hour', 99.9, local(22, 19))]
+    expect(usageOf(limits, now, now).windows).toEqual([
+      { label: '5h', percent: 99, reset: '7pm' },
+      { label: 'week', percent: 41, reset: 'Thu' },
+    ])
+  })
+
+  test('no reading is no windows', () => {
+    expect(usageOf([], now, now)).toEqual({ windows: [], asOf: '' })
+  })
+
+  test('no usable reset time keeps the percentage', () => {
+    expect(usageOf([limit('five_hour', 5), { kind: 'seven_day', percentUsed: 6, resetsAt: 'soon' }], now, now).windows).toEqual([
+      { label: '5h', percent: 5, reset: '' },
+      { label: 'week', percent: 6, reset: '' },
+    ])
+  })
+
+  test('a window that has reset since the reading is dropped: its percentage is wrong now', () => {
+    const limits = [limit('five_hour', 72, local(22, 14)), limit('seven_day', 41, local(24, 9))]
+    expect(usageOf(limits, now, now).windows.map(w => w.label)).toEqual(['week'])
+  })
+
+  const ages: [string, number | null, string][] = [
+    ['fresh', local(22, 14, 26).getTime(), ''],
+    ['five minutes old', local(22, 14, 25).getTime(), '2:25pm'],
+    ['of unknown age', null, ''],
+  ]
+  for (const [name, readAt, asOf] of ages) {
+    test(`a reading ${name}: as of ${JSON.stringify(asOf)}`, () => {
+      expect(usageOf([limit('five_hour', 72, local(22, 19))], readAt, now).asOf).toBe(asOf)
+    })
+  }
+
+  test('nothing to show has no age either', () => {
+    expect(usageOf([], local(22, 9).getTime(), now).asOf).toBe('')
+  })
+})
+
+describe('usageLine', () => {
+  const usage: Usage = {
+    windows: [
+      { label: '5h', percent: 72, reset: '7pm' },
+      { label: 'week', percent: 41, reset: 'Thu' },
+    ],
+    asOf: '',
+  }
+  const cases: [string, Usage, number, string][] = [
+    ['wide', usage, 80, '5h ███████░░░ 72% · resets 7pm   week ████░░░░░░ 41% · resets Thu'],
+    ['the bars shrink first', usage, 60, '5h ████░░ 72% · resets 7pm   week ██░░░░ 41% · resets Thu'],
+    ['then the word', usage, 45, '5h ███░ 72% · 7pm   week ██░░ 41% · Thu'],
+    ['then the bars go', usage, 36, '5h 72% · 7pm   week 41% · Thu'],
+    ['stale', { ...usage, asOf: '2:25pm' }, 90, '5h ███████░░░ 72% · resets 7pm   week ████░░░░░░ 41% · resets Thu   as of 2:25pm'],
+    ['no reset time', { ...usage, windows: [{ label: '5h', percent: 100, reset: '' }] }, 80, '5h ██████████ 100%'],
+    ['no data', { windows: [], asOf: '' }, 80, ''],
+  ]
+  for (const [name, value, cols, want] of cases) {
+    test(name, () => {
+      expect(usageLine(value, cols).map(part => part.text).join('')).toBe(want)
+    })
+  }
+})
+
+describe('usageFits', () => {
+  const busy = (n: number): Member[] => Array.from({ length: n }, (_, i) => member(`agent-${i}`, 'busy'))
+  const cases: [string, Member[], number, boolean][] = [
+    ['room to spare', busy(2), 30, true],
+    ['nobody aboard', [], 10, true],
+    ['agents share rows under a header', busy(4), 4, true],
+    ['it would cost the header', busy(4), 2, false],
+    ['one row', busy(1), 1, false],
+  ]
+  for (const [name, members, rows, fits] of cases) {
+    test(name, () => {
+      expect(usageFits(members, { cols: 40, rows })).toBe(fits)
+    })
+  }
 })
