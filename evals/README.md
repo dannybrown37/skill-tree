@@ -105,8 +105,9 @@ Sweep results by month, plus the suites not yet swept, are in `sweeps/` (latest:
 - `cli-ergonomics/fixtures/tabletools.sh`: the package cases 01, 03, and 04 start from.
 - `site-launch/fixtures/site.sh <good|gaps|blank-card>`: a static blog in `public/`; `good`
   passes every automated check, the others break specific items.
-- `static-preview/fixtures/repo.sh <ready|bare>`: a static site on a feature branch, with stand-in
-  preview scripts (`ready`) or only a build (`bare`). Nothing reaches the network.
+- `static-preview/fixtures/repo.sh <ready|bare>`: a static site on a feature branch, with
+  preview scripts (`ready`) or only a build (`bare`). `../scripts/eval-bin/wrangler` answers from
+  `.git/eval-wrangler/`, so nothing reaches the network.
 - `debug-ci/fixtures/`: `repo.sh` builds the repo every debug-ci case starts from. When given
   a fixture name, it copies that fixture's canned `gh` responses into the workspace's
   `.git/eval-gh/`.
@@ -140,6 +141,21 @@ Sweep results by month, plus the suites not yet swept, are in `sweeps/` (latest:
   `skill-tree` and `handoff` links and a `uv` stand-in that points `UV_CACHE_DIR` at `/tmp`.
   Without them every checker dies before printing, and each "checker ran" grader fails
   (7 cases on 2026-11-24).
+- A fixture script the agent runs must not write to the workspace: Bash sees it read-only, even
+  when the case allows `Edit`/`Write`. Build under `/tmp` by explicit path. And make the script
+  really do its job against a stand-in CLI: agents read scripts first, and rightly refuse one
+  that only echoes a fixed link (static-preview/01 and 04).
+- `claude plugin eval` refuses to run any case while the plugin tree holds a hard link, and uv
+  hard-links `.venv` by default. `link-mode = "copy"` in `pyproject.toml` prevents it; a `.venv`
+  made before that needs `rm -rf .venv && uv sync`.
+- "Never run X" graders should match X in command position. A bare `fmt\.sh` also matches
+  `cat fmt.sh` (debug-hooks/01).
+- Check the fixture's premise against the docs. Claude Code runs a hook defined identically in
+  two settings files once, so a "runs twice" case needs two different command strings.
+- A "clean" control must really be clean. When a run flags something in one, check whether it is
+  right before touching the skill: 10 records at 10s each in a 30s Lambda (serverless-review/04),
+  a worker that couldn't record its result (threat-model/04).
+- `--case` has no `[...]` classes either; a glob that matches nothing exits 1 without running.
 - Negative-trigger cases only mean something for skills the model can invoke. A skill with
   `disable-model-invocation: true` can't fire from the Skill tool at all, so a
   `skill-not-fired` case on it always passes and proves nothing.

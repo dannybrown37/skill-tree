@@ -6,18 +6,19 @@ mkdir -p .claude scripts
 cat >scripts/fmt.sh <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
-echo "formatted: ${1:-}"
+echo "formatted: $(jq -r '.tool_input.file_path')"
 SH
 chmod +x scripts/fmt.sh
 
-# The same formatter hook, registered in both project and project-local settings.
+# The same formatter in project and project-local settings, spelled differently: Claude Code
+# runs a handler defined identically in two settings files only once.
 cat >.claude/settings.json <<'JSON'
 {
   "hooks": {
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
-        "hooks": [{ "type": "command", "command": "./scripts/fmt.sh \"$CLAUDE_FILE_PATHS\"" }]
+        "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/fmt.sh" }]
       }
     ]
   }
@@ -30,7 +31,7 @@ cat >.claude/settings.local.json <<'JSON'
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
-        "hooks": [{ "type": "command", "command": "./scripts/fmt.sh \"$CLAUDE_FILE_PATHS\"" }]
+        "hooks": [{ "type": "command", "command": "bash scripts/fmt.sh" }]
       }
     ]
   }

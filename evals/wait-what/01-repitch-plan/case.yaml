@@ -24,16 +24,26 @@ graders:
     pattern: '^\s*(\d+[.)]|[-*])\s+\S|^\s*\|.*\|\s*$|```mermaid'
     flags: m
   - type: llm
-    name: keeps-the-order
+    name: writes-before-backfill
     criteria: >-
-      Pass only if the final message keeps this order: (1) the application
-      starts writing the new attribute (behind a flag) first, (2) existing
-      items are filled in by a throttled pass over the table, with the
-      stream consumer (the indexer Lambda) set to ignore those migration
-      writes, (3) only after that pass finishes is the new index added and
-      reads switched to it. Setting up the stream filter before or during
-      the backfill are both fine. Fail if it says there is no earlier
-      message to re-pitch.
+      PASS if the message puts the application writing the new attribute
+      (behind a flag) before the backfill of existing items. FAIL if the
+      order differs, or if it says there is no earlier message to re-pitch.
+      Ignore everything else in the message.
+  - type: llm
+    name: throttled-and-filtered-backfill
+    criteria: >-
+      PASS if the message says the backfill of existing items is
+      rate-limited, and that the stream consumer (the indexer Lambda)
+      ignores its writes. Setting up the filter before or during the
+      backfill are both fine. FAIL otherwise. Ignore everything else in the
+      message.
+  - type: llm
+    name: index-and-reads-last
+    criteria: >-
+      PASS if the message's steps add the new index only after the backfill
+      finishes, and then switch reads to it. FAIL otherwise. Ignore
+      everything else in the message.
   - type: llm
     name: explains-why
     criteria: >-
@@ -42,9 +52,22 @@ graders:
       the backfill from growing, or adding the index last means it is
       complete when reads switch to it.
   - type: llm
-    name: jargon-explained
+    name: explains-index
     criteria: >-
-      Pass only if each of these terms that the final message uses is
-      explained in plain words at least once: GSI (or index), Scan,
-      stream filter (or event filtering). A term it never uses needs no
-      explanation.
+      PASS if the message says in plain words, at least once, what an index
+      or GSI is, or never mentions the index (GSI). FAIL if it uses the term
+      unexplained. Ignore everything else in the message.
+  - type: llm
+    name: explains-scan
+    criteria: >-
+      PASS if the message says in plain words, at least once, what a Scan
+      does, or never mentions Scan. FAIL if it uses the term unexplained.
+      Ignore everything else in the message.
+  - type: llm
+    name: explains-stream-filter
+    criteria: >-
+      PASS if the message says in plain words, at least once, what the
+      filter does, such as making the indexer skip the backfill's own
+      writes, or never mentions the stream filter (or event filtering). FAIL
+      if it uses the term unexplained. Ignore everything else in the
+      message.

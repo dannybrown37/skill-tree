@@ -147,8 +147,9 @@ echo "notes.example.com" >public/CNAME
 cat >README.md <<'MD'
 # Field Notes
 
-A hand-written static blog. There is no build step: `public/` is deployed
-as-is to GitHub Pages at the domain in `public/CNAME`.
+A hand-written static blog. There is no build step: `public/` is pushed as-is
+to the root of the `gh-pages` branch, which GitHub Pages serves at the domain
+in `public/CNAME`.
 MD
 
 html=(public/index.html public/about.html public/posts/*.html)

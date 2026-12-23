@@ -8,6 +8,8 @@ dependencies = []
 # gives the scripts' tests (and coverage) a reproducible .venv.
 [tool.uv]
 package = false
+# `claude plugin eval` refuses a plugin tree with hard links, uv's default in .venv.
+link-mode = "copy"
 
 [dependency-groups]
 dev = [

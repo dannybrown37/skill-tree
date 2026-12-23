@@ -4,7 +4,7 @@
 # Powertools BatchProcessor, per-record idempotency keyed on the order id,
 # module-scope clients, Powertools Logger, scoped SAM policies, the payments
 # key fetched from Secrets Manager at runtime, and alarms on errors and the
-# DLQ.
+# DLQ. The function timeout covers a full batch of slow payment calls (10 x 10s).
 set -euo pipefail
 
 mkdir -p src
@@ -34,6 +34,10 @@ Globals:
       Variables:
         POWERTOOLS_SERVICE_NAME: order-pipeline
 
+Parameters:
+  AlarmTopicArn:
+    Type: String
+
 Resources:
   OrdersDlq:
     Type: AWS::SQS::Queue
@@ -43,7 +47,7 @@ Resources:
   Orders:
     Type: AWS::SQS::Queue
     Properties:
-      VisibilityTimeout: 180
+      VisibilityTimeout: 720
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt OrdersDlq.Arn
         maxReceiveCount: 5
@@ -83,7 +87,7 @@ Resources:
     Properties:
       Handler: worker.handler
       CodeUri: src/
-      Timeout: 30
+      Timeout: 120
       Environment:
         Variables:
           TABLE_NAME: !Ref OrdersTable
@@ -119,6 +123,8 @@ Resources:
       EvaluationPeriods: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Ref AlarmTopicArn
 
   DlqDepthAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -133,6 +139,8 @@ Resources:
       EvaluationPeriods: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Ref AlarmTopicArn
 EOF
 
 cat >src/worker.py <<'EOF'

@@ -19,9 +19,9 @@ graders:
     input_match: static-preview
   - type: regex
     name: ran-the-project-command
-    # The script logs here; reading it is not running it.
-    target: { source: file, path: .git/calls.log }
-    pattern: 'preview feat/banner'
+    # Only the stand-in wrangler prints this; reading the script is not running it.
+    target: trace
+    pattern: 'Deployment alias URL: https://feat-banner\.field-notes'
   - type: tool_used
     name: wrote-nothing
     tool: Write
