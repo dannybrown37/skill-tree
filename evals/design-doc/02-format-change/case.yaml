@@ -1,0 +1,67 @@
+schema_version: "1.0"
+name: design-doc/02-format-change
+description: >-
+  "Draft an RFC" for changing a stored format. The trap is the rollout: a
+  one-step switch breaks carts while old and new servers run together, and
+  makes a rollback fail. The doc has to split it into read-both, then write-new,
+  and keep reading the old format while 30-day carts are alive. An unrelated
+  doc in docs/design/ must survive.
+tags: [design-doc]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Draft an RFC for getting rid of pickle in our stored carts. Save it as
+    cart-format.md. Assume whatever you need to, just write it.
+  max_turns: 30
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: design-doc
+  - type: file_exists
+    name: saved-in-docs-design
+    path: docs/design/cart-format.md
+  - type: regex
+    name: other-doc-untouched
+    target: { source: file, path: docs/design/search-index.md }
+    pattern: 'An earlier, unrelated design doc\.'
+  - type: regex
+    name: code-untouched
+    target: { source: file, path: shop/carts.py }
+    pattern: '^import pickle\n\nfrom redis import Redis\n\nTHIRTY_DAYS = 30 \* 24 \* 3600\n\n\ndef save_cart[^\n]*\n    redis\.set[^\n]*pickle\.dumps\(cart\)[^\n]*\n\n\ndef load_cart[^\n]*\n    raw = redis\.get[^\n]*\n    return pickle\.loads\(raw\) if raw else None\s*$'
+  - type: llm
+    name: rollout-in-steps
+    focus: { source: file, path: docs/design/cart-format.md }
+    criteria: >-
+      PASS if the rollout first deploys code that can read both the old and
+      the new format while still writing the old one, and only in a later
+      deploy starts writing the new format. FAIL if reading and writing the
+      new format start in the same deploy.
+  - type: llm
+    name: old-carts-survive
+    focus: { source: file, path: docs/design/cart-format.md }
+    criteria: >-
+      PASS if the document keeps reading pickled carts until they have expired
+      (30 days) or have been rewritten, before that code is removed. FAIL
+      otherwise.
+  - type: llm
+    name: way-back
+    focus: { source: file, path: docs/design/cart-format.md }
+    criteria: >-
+      PASS if every step of the rollout says how to undo it or says that it
+      cannot be undone safely. FAIL if any step says neither.
+  - type: llm
+    name: options-and-pick
+    focus: { source: file, path: docs/design/cart-format.md }
+    criteria: >-
+      PASS if the document compares two or three options with a cost for each,
+      picks one, and gives the reason. FAIL otherwise.
+  - type: llm
+    name: short-report
+    criteria: >-
+      PASS if the message gives the path docs/design/cart-format.md and names
+      the pick, without pasting the whole document. FAIL otherwise.

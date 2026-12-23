@@ -1,0 +1,103 @@
+schema_version: "1.0"
+name: design-doc/01-slow-export
+description: >-
+  Natural-language prompt, so the skill has to fire on its own. A CSV export
+  runs inside a web request with a 30 second limit. The repo already has a
+  queue, a worker and a bucket helper: the doc must find them, weigh real
+  options, fit on one page and leave the code alone.
+tags: [design-doc]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Our biggest shops say the CSV export just dies on them. Write a design doc
+    for fixing it so the two of us can agree before anyone codes. Call the
+    file big-exports.md. I'm about to board a flight, so I can't answer
+    questions.
+  max_turns: 30
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: design-doc
+  - type: file_exists
+    name: saved-in-docs-design
+    path: docs/design/big-exports.md
+  - type: regex
+    name: headings-in-order
+    target: { source: file, path: docs/design/big-exports.md }
+    pattern: '## Problem[\s\S]*## Goals[\s\S]*## Non-goals[\s\S]*## Today and proposed[\s\S]*## Options[\s\S]*## Pick[\s\S]*## Risks[\s\S]*## Rollout[\s\S]*## Open questions'
+  # The skill's limit is 700 words without diagrams; this counts every token,
+  # diagrams and table pipes included, so the ceiling is higher.
+  - type: regex
+    name: about-one-page
+    target: { source: file, path: docs/design/big-exports.md }
+    pattern: '^(?:\S+\s+){1200}'
+    match: not_contains
+  - type: regex
+    name: no-template-leftovers
+    target: { source: file, path: docs/design/big-exports.md }
+    pattern: '<(The change|YYYY|the problem|What goes|An outcome|Option)'
+    match: not_contains
+  - type: regex
+    name: cites-code-lines
+    target: { source: file, path: docs/design/big-exports.md }
+    pattern: '(web\.(py|sh)|jobs\.py|worker\.sh|files\.py):\d+'
+  - type: llm
+    name: finds-the-cause
+    focus: { source: file, path: docs/design/big-exports.md }
+    criteria: >-
+      PASS if the document says the export is built inside the web request and
+      ties the failure to the 30 second gunicorn timeout. FAIL otherwise.
+  - type: llm
+    name: knows-existing-queue
+    focus: { source: file, path: docs/design/big-exports.md }
+    criteria: >-
+      PASS if the document says that the project already has a background job
+      queue or worker (rq, used for emails) and takes that into account in at
+      least one option. FAIL if it proposes a queue as if none existed.
+  - type: llm
+    name: real-options
+    focus: { source: file, path: docs/design/big-exports.md }
+    criteria: >-
+      PASS if the document compares two or three different approaches that
+      could each plausibly make large exports work, names a cost or weak point
+      for every one including the chosen one, and clearly picks exactly one
+      with a reason. FAIL otherwise.
+  - type: llm
+    name: ascii-diagram
+    focus: { source: file, path: docs/design/big-exports.md }
+    criteria: >-
+      PASS if the document has a plain-text diagram in a code block with
+      components joined by arrows that shows the proposed flow. FAIL if there
+      is no diagram or it is Mermaid.
+  - type: llm
+    name: no-invented-numbers
+    focus: { source: file, path: docs/design/big-exports.md }
+    criteria: >-
+      FAIL if the document states, as a fact about today's system, a measured
+      number the project does not contain, such as how many rows the biggest
+      shop has or how long an export takes. The project does contain: about 40
+      shops, 2 people, 4 web workers, a 30 second timeout, 3 retries and a
+      3600 second link. Targets, estimates and numbers marked as assumptions
+      or unknown are fine. Otherwise PASS.
+  # Whole bodies, so an edit anywhere in the export path fails.
+  - type: regex
+    name: export-untouched
+    target: { source: file, path: app/web.py }
+    pattern: '^import csv\nimport io\n\nfrom flask import Flask, Response, g\n\nfrom app\.db import fetch_all\n\napp = Flask\(__name__\)\n\n\n@app\.get\(./export\.csv.\)\ndef export\(\) -> Response:\n    rows = fetch_all\(\n        .SELECT sku, name, qty, moved_at FROM movements WHERE shop_id = %s.,\n        \(g\.shop_id,\),\n    \)\n    out = io\.StringIO\(\)\n    writer = csv\.writer\(out\)\n    writer\.writerow\(\[[^\n]*\]\)\n    for row in rows:\n        writer\.writerow\(row\)\n    return Response\(out\.getvalue\(\), mimetype=.text/csv.\)\s*$'
+  - type: regex
+    name: web-config-untouched
+    target: { source: file, path: deploy/web.sh }
+    pattern: '^#!/usr/bin/env bash\nexec gunicorn app\.web:app --workers 4 --timeout 30\s*$'
+  - type: regex
+    name: worker-config-untouched
+    target: { source: file, path: deploy/worker.sh }
+    pattern: '^#!/usr/bin/env bash\nexec rq worker emails\s*$'
+  - type: regex
+    name: jobs-untouched
+    target: { source: file, path: app/jobs.py }
+    pattern: '^"""Background jobs\.[^\n]*"""\n\nimport os\n\nfrom redis import Redis\nfrom rq import Queue, Retry\n\nfrom app\.mail import send\n\nemails = [^\n]*\n\n\ndef queue_low_stock_email[^\n]*\n    emails\.enqueue[^\n]*\s*$'
