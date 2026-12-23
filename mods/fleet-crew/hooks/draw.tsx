@@ -5,6 +5,7 @@ import {
   MINI_W,
   SPRITE_W,
   STATE_GLYPH,
+  USAGE_ROWS,
   colorFor,
   compactColumns,
   foldedLine,
@@ -15,15 +16,19 @@ import {
   quipFor,
   stepBar,
   tally,
+  usageFits,
+  usageLine,
 } from './crew'
 import type { Cell, CompactColumns, Layout, Room } from './crew'
-import type { Crew, Member, Mood } from '../types'
+import type { Crew, Member, Mood, Usage } from '../types'
 
 export const FRAME_MS = 400
 // Quips turn over every ~20 s, not every frame: readable, not jittery.
 const QUIP_TICKS = 50
 const WAITING = '#e5c07b'
-const STATE_COLOR: Partial<Record<Mood, string>> = { tapping: WAITING, dizzy: '#e06c75', busy: '#98c379', celebrating: '#98c379' }
+const ERROR = '#e06c75'
+const CALM = '#98c379'
+const STATE_COLOR: Partial<Record<Mood, string>> = { tapping: WAITING, dizzy: ERROR, busy: CALM, celebrating: CALM }
 
 type Els = Pick<ClientElements, 'Box' | 'Text'>
 
@@ -155,13 +160,27 @@ const rowsOf = (els: Els, layout: Layout, tick: number, cols: number) => {
   ]
 }
 
-export const crewTree = (els: Els, crew: Crew, tick: number, room: Room) => {
+const usageColor = (percent: number): string => (percent >= 90 ? ERROR : percent >= 75 ? WAITING : CALM)
+
+const usageRow = ({ Text }: Els, usage: Usage, cols: number) => (
+  <Text wrap="truncate-end">
+    {usageLine(usage, cols).map(({ text, percent }, i) => (
+      <Text key={String(i)} color={percent === null ? undefined : usageColor(percent)} dimColor={percent === null}>
+        {text}
+      </Text>
+    ))}
+  </Text>
+)
+
+export const crewTree = (els: Els, crew: Crew, usage: Usage, tick: number, room: Room) => {
   const { Box, Text } = els
   const { cols } = room
-  const layout = layoutFor(crew.members, room)
+  const hasUsage = usage.windows.length > 0 && usageFits(crew.members, room)
+  const layout = layoutFor(crew.members, hasUsage ? { cols, rows: room.rows - USAGE_ROWS } : room)
   const hasHeader = layout.view !== 'packed' || layout.hasHeader
   return (
     <Box flexDirection="column">
+      {hasUsage ? usageRow(els, usage, cols) : null}
       {crew.members.length === 0 ? (
         <Text bold>no crew aboard</Text>
       ) : hasHeader ? (

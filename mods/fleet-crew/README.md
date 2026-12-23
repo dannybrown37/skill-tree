@@ -6,6 +6,7 @@ agents as a crew of little animated characters in a panel beside the chat.
 Room for everyone, so full sprites:
 
 ```
+5h ███████░░░ 72% · resets 7pm   week ████░░░░░░ 41% · resets Thu
 1 needs you · 1 working · 1 idle
 
 (\  /)?  https-serve ? needs you
@@ -63,7 +64,18 @@ Then `/crew` opens or closes the panel.
 | `idle` | naps (drifting z's), or celebrates when its steps are all done |
 | `error` / `exited`, `gone` / other | dizzy / dimmed / waking up |
 
-The top line counts each state. Below, the crew is sorted needs you, error, working, starting,
+The top line is your plan's 5-hour and weekly limits: how much is used, and when each resets (a
+time within a day, else a weekday). Yellow from 75%, red from 90%. A narrow panel shrinks the bars,
+then drops them. The line hides when:
+
+- there is no reading: off a subscription, or none yet this session
+- both windows have reset since the reading (one that has is dropped alone)
+- the agents need its row to keep their header
+
+The figures come from this session's own last reply, so an idle session's lag while other agents
+spend. After 5 minutes the line says so: `as of 2:25pm`.
+
+The next line counts each state. Below, the crew is sorted needs you, error, working, starting,
 done, idle, gone, so a short panel shows the active agents first.
 
 The panel picks its view from the rows and columns it has:
@@ -73,10 +85,10 @@ The panel picks its view from the rows and columns it has:
   bar, and never the name.
 - **Folded**: short of a row each, the done agents share one last line, then the idle and gone ones
   join them. It names them if every name fits, else counts them. Shorter still, the line goes and
-  only the top line counts them.
+  only the counts line has them.
 - **Packed**: when the agents that are not resting still need more rows than there are, they share
-  rows, each with its name and step count. A tighter panel drops the step counts, then the top line,
-  and what still cannot fit is counted (`+2 more`), never just cut off.
+  rows, each with its name and step count. A tighter panel drops the step counts, then the counts
+  line, and what still cannot fit is counted (`+2 more`), never just cut off.
 
 ```
 7 working · 3 done · 1 idle
@@ -98,6 +110,8 @@ A step bar shows when the agent reports progress with `fleet step <done> <total>
   the output changed. No network, no shell: the script runs by path
   (`$DOTFILES_DIR/scripts/fleet.sh`, then `~/projects/dotfiles/scripts/fleet.sh`, or the
   `fleetCommand` option).
+- Usage is `$.session.usage().rateLimits`, the figures the status line gets, read on the same 3 s
+  poll. It makes no request. `session.measure` marks when they were last fresh.
 - Frames run on the panel's own frame clock (a `Client` surface module), so animation costs no
   hook calls. Reduced motion (the terminal's setting or the desktop's) holds a still frame; so
   does an unfocused window. VS Code and mobile get the still frame.

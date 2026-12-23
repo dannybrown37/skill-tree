@@ -279,3 +279,73 @@ for (const surface of ['vscode', 'mobile'] as const) {
     await ui.unmount()
   })
 }
+
+const HOUR = 3_600_000
+const LIMITS = [
+  { kind: 'five_hour', percentUsed: 72, resetsAt: new Date(3 * HOUR).toISOString() },
+  { kind: 'seven_day', percentUsed: 41, resetsAt: new Date(72 * HOUR).toISOString() },
+]
+const measured = (rateLimits: typeof LIMITS) => ({ context: {}, rateLimits, changed: ['rateLimits'] }) as never
+
+test('the top line shows the 5-hour and weekly limits, and goes when there is no reading', async ($, on) => {
+  const world = fresh()
+  let rateLimits = LIMITS
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits } }) as never)
+  const clock = await boot($, on, world)
+  await $.command.run({ command: 'crew', args: '' } as never)
+  const props = { ...PANE.props, bodyColumns: 90 } as const
+  const ui = await $.ui.mount({ ...PANE, props, surface: 'terminal' })
+  const line = () => ui.find({ type: 'Text', text: /^5h ███████░░░ 72% · resets .+ {3}week ████░░░░░░ 41% · resets \w{3}$/, in: 'stage' })
+  expect(await line()).toBeDefined()
+  rateLimits = []
+  await clock.advance(3000)
+  expect(await ui.find({ type: 'Text', text: /resets/, in: 'stage' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('an old reading says when it is from', async ($, on) => {
+  const world = fresh()
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: LIMITS } }) as never)
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  const clock = await boot($, on, world)
+  await $.session.measure(measured(LIMITS))
+  await $.command.run({ command: 'crew', args: '' } as never)
+  const props = { ...PANE.props, bodyColumns: 100 } as const
+  const ui = await $.ui.mount({ ...PANE, props, surface: 'terminal' })
+  const age = () => ui.find({ type: 'Text', text: /as of \d/, in: 'stage' })
+  expect(await age()).toBeUndefined()
+  await clock.advance(6 * 60_000)
+  expect(await age()).toBeDefined()
+  await $.session.measure(measured(LIMITS))
+  await clock.advance(3000)
+  expect(await age()).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the time of a reading is kept in state, so a mod reload cannot pass an old one off as fresh', async ($, on) => {
+  const kept: unknown[] = []
+  on('state.set', (_$, e, next) => {
+    kept.push(e)
+    return next(e)
+  })
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  const clock = await boot($, on, fresh())
+  await clock.advance(1000)
+  await $.session.measure(measured([]))
+  expect(kept).toHaveLength(0)
+  await $.session.measure(measured(LIMITS))
+  expect(JSON.stringify(kept)).toMatch(/usageReadAt.*1000/)
+})
+
+test('a failed usage read still shows the crew', async ($, on) => {
+  const world = fresh()
+  on('session.usage', () => {
+    throw new Error('no usage')
+  })
+  await boot($, on, world)
+  await $.command.run({ command: 'crew', args: '' } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: 'https-serve', in: 'stage' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /resets/, in: 'stage' })).toBeUndefined()
+  await ui.unmount()
+})

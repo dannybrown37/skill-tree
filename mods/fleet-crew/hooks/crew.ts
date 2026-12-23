@@ -1,4 +1,6 @@
-import type { Crew, Member, Mood, Steps } from '../types'
+import type { SessionRateLimit } from 'claude-code'
+
+import type { Crew, Member, Mood, Steps, Usage } from '../types'
 
 export const SPRITE_W = 8
 export const SPRITE_H = 3
@@ -412,6 +414,7 @@ export const tally = (members: readonly Member[]): Tally[] =>
 
 const HEADER_ROWS = 1
 const FOLD_ROWS = 1
+export const USAGE_ROWS = 1
 export const GAP = 1
 
 export type Room = { cols: number; rows: number }
@@ -443,6 +446,13 @@ export const layoutFor = (members: readonly Member[], room: Room): Layout => {
   // The header still counts the resting.
   if (HEADER_ROWS + active.length <= rows) return { view: 'compact', shown: active, folded: [] }
   return packActive(active, room)
+}
+
+/** Usage gives its row up when the agents need it to keep their header. */
+export const usageFits = (members: readonly Member[], { cols, rows }: Room): boolean => {
+  if (rows <= HEADER_ROWS + USAGE_ROWS) return false
+  const layout = layoutFor(members, { cols, rows: rows - USAGE_ROWS })
+  return layout.view !== 'packed' || layout.hasHeader
 }
 
 export const moreLabel = (hidden: number): string => `+${hidden} more`
@@ -513,6 +523,65 @@ export const compactColumns = (members: readonly Member[], cols: number): Compac
   const spare = left - GAP - stateW
   const barW = spare >= progress(WIDE_BAR) + GAP + MIN_NOTE ? WIDE_BAR : spare >= progress(MIN_BAR) ? MIN_BAR : 0
   return { nameW, stateW, hasWord, barW }
+}
+
+const MINUTE_MS = 60_000
+const DAY_MS = 24 * 60 * MINUTE_MS
+const STALE_MS = 5 * MINUTE_MS
+const WINDOWS = [
+  ['five_hour', '5h'],
+  ['seven_day', 'week'],
+] as const
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+
+const clockTime = (ms: number): string => {
+  const at = new Date(Math.round(ms / MINUTE_MS) * MINUTE_MS)
+  const minutes = at.getMinutes()
+  return `${at.getHours() % 12 || 12}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}${at.getHours() < 12 ? 'am' : 'pm'}`
+}
+
+const resetWord = (at: number, now: number): string => {
+  if (Number.isNaN(at)) return ''
+  return at - now < DAY_MS ? clockTime(at) : (WEEKDAYS[new Date(at).getDay()] ?? '')
+}
+
+/** `readAt`: when this session last heard from the API; null when unknown. */
+export const usageOf = (limits: readonly SessionRateLimit[], readAt: number | null, now: number): Usage => {
+  const windows = WINDOWS.flatMap(([kind, label]) => {
+    const limit = limits.find(l => l.kind === kind)
+    if (!limit) return []
+    const at = Date.parse(limit.resetsAt ?? '')
+    // It has reset since the reading, so the old percentage is wrong.
+    if (at <= now) return []
+    return [{ label, percent: Math.floor(limit.percentUsed), reset: resetWord(at, now) }]
+  })
+  const isStale = windows.length > 0 && readAt !== null && now - readAt >= STALE_MS
+  return { windows, asOf: isStale ? clockTime(readAt) : '' }
+}
+
+export type UsagePart = { text: string; percent: number | null }
+
+const USAGE_STYLES = [
+  { bar: 10, word: 'resets ' },
+  { bar: 6, word: 'resets ' },
+  { bar: 4, word: '' },
+  { bar: 0, word: '' },
+] as const
+const USAGE_GAP = '   '
+
+const usageParts = ({ windows, asOf }: Usage, { bar, word }: (typeof USAGE_STYLES)[number]): UsagePart[] => [
+  ...windows.flatMap(({ label, percent, reset }, i) => [
+    { text: `${i > 0 ? USAGE_GAP : ''}${label} `, percent: null },
+    { text: `${bar ? `${stepBar({ done: Math.min(100, percent), total: 100, note: '' }, bar)} ` : ''}${percent}%`, percent },
+    { text: reset ? ` · ${word}${reset}` : '', percent: null },
+  ]),
+  { text: asOf ? `${USAGE_GAP}as of ${asOf}` : '', percent: null },
+]
+
+/** The widest style that fits: the bars shrink, then the word goes, then the bars. */
+export const usageLine = (usage: Usage, cols: number): UsagePart[] => {
+  const styles = USAGE_STYLES.map(style => usageParts(usage, style).filter(part => part.text))
+  return styles.find(parts => parts.reduce((w, part) => w + part.text.length, 0) <= cols) ?? styles.at(-1) ?? []
 }
 
 // `fleet` is a shell alias, not on PATH, and $.process.run has no shell.

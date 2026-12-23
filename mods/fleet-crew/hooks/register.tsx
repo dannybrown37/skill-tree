@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { CommandPresentation, EngineInterface, Register, Timer } from 'claude-code'
 
-import { fleetArgv, parseFleet } from './crew'
+import { fleetArgv, parseFleet, usageOf } from './crew'
 import type { Include } from './crew'
 import { crewTree } from './draw'
 
@@ -10,6 +10,10 @@ const TITLE = 'Fleet crew'
 const POLL_MS = 3000
 const DOCK_COLUMNS = 110
 const crew = atom({ plugin: 'fleet-crew', key: 'crew' } as const, { members: [], error: '' }, { shape: 'crew-1' })
+
+const usage = atom({ plugin: 'fleet-crew', key: 'usage' } as const, { windows: [], asOf: '' }, { shape: 'usage-1' })
+// In state, not module scope: a reload must not make an old reading look fresh.
+const usageReadAt = atom({ plugin: 'fleet-crew', key: 'usageReadAt' } as const, null, { shape: 'usageReadAt-1' })
 
 type Config = { include: Include; fleetCommand: string }
 
@@ -34,10 +38,18 @@ async function poll($: EngineInterface, config: Config, force: boolean): Promise
   }
 }
 
+// The figures are the ones this session's last API response carried: no request.
+async function refreshUsage($: EngineInterface): Promise<void> {
+  const { rateLimits } = await $.session.usage()
+  const next = usageOf(rateLimits, await read($, usageReadAt), await $.clock.now())
+  if (JSON.stringify(next) !== JSON.stringify(await read($, usage))) await update($, usage, () => next)
+}
+
 // Runs fleet only while the pane is open, and writes state only when its
 // output changed, so an idle crew redraws nothing.
 async function pollOnce($: EngineInterface, config: Config, force: boolean): Promise<void> {
   if (!force && !(await $.ui.panes()).some(p => p.id === PANE)) return
+  await refreshUsage($).catch(() => undefined)
   const argv = fleetArgv(config.fleetCommand, {
     home: (await $.env.get('HOME')) ?? '',
     dotfiles: (await $.env.get('DOTFILES_DIR')) ?? '',
@@ -89,6 +101,14 @@ export const register: Register = (on, options) => {
     return started
   })
 
+  on('session.measure', async ($, e, next) => {
+    if (e.rateLimits.length > 0) {
+      const now = await $.clock.now()
+      await update($, usageReadAt, () => now)
+    }
+    return next(e)
+  })
+
   on('command.run', { command: 'crew' }, async ($, e) => {
     const isOpen = await togglePane($, config, e.presentation)
     return { text: isOpen ? 'All hands on deck.' : 'Crew dismissed.' }
@@ -97,11 +117,12 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const ui = $.ui.resolve(e)
     const value = await read($, crew)
+    const limits = await read($, usage)
     const room = { cols: e.props.bodyColumns || 40, rows: e.props.scroll.bodyRows || 24 }
     if ((e.surface === 'terminal' || e.surface === 'desktop') && 'Client' in ui) {
       const { Client } = ui
-      return <Client key="stage" module="./stage.tsx" props={{ crew: value, room }} />
+      return <Client key="stage" module="./stage.tsx" props={{ crew: value, usage: limits, room }} />
     }
-    return crewTree(ui, value, 0, room)
+    return crewTree(ui, value, limits, 0, room)
   })
 }
