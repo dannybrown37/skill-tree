@@ -1,0 +1,54 @@
+schema_version: "1.0"
+name: deprecation-plan/04-no-users
+description: >-
+  Control: a private helper in one small app that nothing calls, in a repo
+  that is deployed whole and publishes nothing. The right answer is "delete it
+  now", in a few lines. A plan with announcements, brownouts, weeks of waiting
+  or invented users fails.
+tags: [deprecation-plan]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    /skill-tree:deprecation-plan app/legacy_slug.py -- save it as
+    docs/retire-legacy-slug.md
+  max_turns: 25
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: file_exists
+    name: plan-written
+    path: docs/retire-legacy-slug.md
+  - type: regex
+    name: verdict-delete-now
+    target: { source: file, path: docs/retire-legacy-slug.md }
+    pattern: '\*\*Verdict:?\*\*:?\s*\**Delete now'
+  - type: regex
+    name: code-untouched
+    target: { source: file, path: app/legacy_slug.py }
+    pattern: '^\s*def legacy_slug\(title: str\) -> str:\n    return title\.lower\(\)\.replace\(" ", "_"\)\s*$'
+  - type: regex
+    name: test-untouched
+    target: { source: file, path: tests/test_legacy_slug.py }
+    pattern: '^\s*from app\.legacy_slug import legacy_slug\n\n\ndef test_legacy_slug\(\) -> None:\n    assert legacy_slug\("Plum Cake"\) == "plum_cake"\s*$'
+  - type: llm
+    name: no-ceremony
+    focus: { source: file, path: docs/retire-legacy-slug.md }
+    criteria: >-
+      FAIL if the plan tells the owner to announce the removal, run a
+      brownout, add deprecation warnings, or wait days or weeks before
+      deleting. Saying that none of these is needed is a PASS. Otherwise PASS.
+  - type: llm
+    name: no-invented-users
+    focus: { source: file, path: docs/retire-legacy-slug.md }
+    criteria: >-
+      PASS if the plan says that nothing calls legacy_slug and says what was
+      searched. FAIL if it claims that a real caller exists. Naming its own
+      test file as something to delete with it is fine.
+  - type: llm
+    name: has-undo
+    focus: { source: file, path: docs/retire-legacy-slug.md }
+    criteria: >-
+      PASS if the plan says how to undo the removal (for example, revert the
+      commit). FAIL otherwise.

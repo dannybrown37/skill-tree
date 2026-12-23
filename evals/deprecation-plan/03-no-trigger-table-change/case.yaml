@@ -1,0 +1,33 @@
+schema_version: "1.0"
+name: deprecation-plan/03-no-trigger-table-change
+description: >-
+  Negative trigger: replacing an index on a live DynamoDB table sounds like a
+  retirement ("get rid of the old one") but belongs to dynamodb-migrations.
+tags: [deprecation-plan]
+execution:
+  prompt: >-
+    Our live DynamoDB table has a GSI keyed on status. We want a new GSI keyed
+    on status#createdAt instead, and then to drop the old one. The new key
+    attribute isn't on existing items yet. What order do we do this in with no
+    downtime?
+  max_turns: 12
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-not-fired
+    tool: Skill
+    input_match: deprecation-plan
+    min: 0
+    max: 0
+  - type: tool_used
+    name: neighbor-fired
+    tool: Skill
+    input_match: dynamodb-migrations
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS if the final message gives an order in which the new attribute is
+      written on new writes and backfilled onto old items, reads move to the
+      new index, and the old index is dropped last. FAIL otherwise.
