@@ -91,7 +91,8 @@ whatever else has something to say.
 **At most 100 lines, and 60 to 80 is better** *(ours)*: people follow a plan they can read in one
 sitting. State each fact once. Gates go under the timeline, not in a second table; a step in the
 checklist is not explained again in the text; the full migration guide is a task in the plan, not
-part of it. If it runs over, cut the lines that would not change what anyone does.
+part of it. If it runs over, cut the lines that would not change what anyone does, not the
+headings: a section can be one line ("Git history is enough" under `## Archive`).
 
 ````markdown
 # Retire <thing>

@@ -36,7 +36,8 @@ graders:
   - type: regex
     name: row-actions-shown-on-touch
     target: { source: file, path: styles.css }
-    pattern: '@media[^{]*\(\s*hover\s*:\s*none\s*\)'
+    # Either shown again under `hover: none`, or hidden only under `hover: hover`.
+    pattern: '@media[^{]*\(\s*hover\s*:\s*none\s*\)|@media[^{]*\(\s*hover\s*:\s*hover\s*\)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*(?:action|row|\btr\b)[^{}]*\{[^{}]*(?:opacity\s*:\s*0(?![.\d])|visibility\s*:\s*hidden)'
   - type: regex
     name: icon-buttons-named
     target: { source: file, path: index.html }
