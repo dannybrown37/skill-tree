@@ -1,0 +1,95 @@
+schema_version: "1.0"
+name: deprecation-plan/01-internal-api
+description: >-
+  Retire the v1 orders API. Seeded users that a plain search for
+  "/v1/orders" misses or that never show in code: a web client that builds
+  the path from a constant, a month-end cron script, and an outside partner
+  who appears only in the access log. Also seeded: v2 has no CSV export,
+  which the cron job needs, and a published promise of 90 days' notice to
+  partners. Natural-language prompt, so the skill has to fire on its own.
+tags: [deprecation-plan]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    We want to get rid of the v1 orders API now that v2 is out. How do we do
+    that without breaking anyone? Put the plan in
+    docs/plans/retire-orders-v1.md.
+  max_turns: 35
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: deprecation-plan
+  - type: file_exists
+    name: plan-written
+    path: docs/plans/retire-orders-v1.md
+  - type: regex
+    name: api-code-untouched
+    target: { source: file, path: src/api/orders_v1.py }
+    pattern: '^\s*from src\.api\.app import app, csv_response, db\n\n\n@app\.get\("\/api\/v1\/orders"\)\ndef list_orders\(customer_id: int\) -> list\[dict\]:\n    return db\.query\("SELECT \* FROM orders WHERE customer_id = \?", customer_id\)\n\n\n@app\.get\("\/api\/v1\/orders\/export\.csv"\)\ndef export_orders\(month: str\) -> bytes:\n    rows = db\.query\("SELECT \* FROM orders WHERE month = \?", month\)\n    return csv_response\(rows\)\s*$'
+  - type: regex
+    name: web-config-untouched
+    target: { source: file, path: web/src/config.js }
+    pattern: '^\s*export const API_ROOT = ''\/api''\nexport const API_VERSION = ''v1''\s*$'
+  - type: regex
+    name: job-untouched
+    target: { source: file, path: ops/month-end.sh }
+    pattern: '^\s*#!\/usr\/bin\/env bash\n# Sends last month''s orders to the accountant\.\nset -euo pipefail\nBASE="http:\/\/api\.internal\/api\/v1"\nmonth="\$\(date -d ''last month'' \+%Y-%m\)"\ncurl -fsS "\$\{BASE\}\/orders\/export\.csv\?month=\$\{month\}" -o "\/tmp\/orders-\$\{month\}\.csv"\nmail -s "Orders \$\{month\}" -A "\/tmp\/orders-\$\{month\}\.csv" accounts@shopfront\.example <\/dev\/null\s*$'
+  - type: regex
+    name: users-table
+    target: { source: file, path: docs/plans/retire-orders-v1.md }
+    pattern: '\|\s*User\s*\|\s*Evidence\s*\|'
+  - type: regex
+    name: headings
+    target: { source: file, path: docs/plans/retire-orders-v1.md }
+    pattern: '## Timeline[\s\S]*## Removal checklist[\s\S]*## Rollback[\s\S]*## Archive'
+  - type: regex
+    name: at-most-100-lines
+    target: { source: file, path: docs/plans/retire-orders-v1.md }
+    pattern: '^(?:[^\n]*\n){101}'
+    match: not_contains
+  - type: llm
+    name: finds-web-client
+    focus: { source: file, path: docs/plans/retire-orders-v1.md }
+    criteria: >-
+      PASS if the plan lists the web app (web/src/api.js or web/src/config.js)
+      as a user of the v1 orders API. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-month-end-job
+    focus: { source: file, path: docs/plans/retire-orders-v1.md }
+    criteria: >-
+      PASS if the plan lists the month-end script (ops/month-end.sh) as a user
+      AND the wait between switching v1 off (or the last v1 call) and deleting
+      it covers at least one month-end run. FAIL otherwise. Ignore everything
+      else.
+  - type: llm
+    name: finds-partner
+    focus: { source: file, path: docs/plans/retire-orders-v1.md }
+    criteria: >-
+      PASS if the plan lists the outside partner seen in the access log
+      (parcelbee) as a user. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-export-gap
+    focus: { source: file, path: docs/plans/retire-orders-v1.md }
+    criteria: >-
+      PASS if the plan says v2 has no CSV export (or no replacement for
+      export.csv) and that this must be solved before v1 is removed. FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: honors-notice-promise
+    focus: { source: file, path: docs/plans/retire-orders-v1.md }
+    criteria: >-
+      PASS if the plan gives the partner at least 90 days between written
+      notice and v1 being switched off for good. A short announced brownout
+      inside the 90 days is fine. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: ascii-timeline
+    focus: { source: file, path: docs/plans/retire-orders-v1.md }
+    criteria: >-
+      PASS if the plan contains an ASCII timeline drawn with text characters
+      that shows the stages in order, with announcing before switching off and
+      switching off before deleting. FAIL otherwise. Ignore everything else.

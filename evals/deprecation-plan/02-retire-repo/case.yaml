@@ -1,0 +1,91 @@
+schema_version: "1.0"
+name: deprecation-plan/02-retire-repo
+description: >-
+  Retire a small published CLI and its repo; a hosted tool replaces it.
+  Seeded: a nightly workflow that writes a JSON file another repo reads, a
+  published npm package, a cloud key and a webhook secret in CI, and metric
+  history that exists only in this repo's bucket. The traps are deleting or
+  unpublishing instead of archiving and deprecating, and missing the reader
+  of the nightly file.
+tags: [deprecation-plan]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    We've moved to Gaugeboard, so I'd like to sunset this whole repo. Plan it
+    and save the plan as docs/retire-statpull.md. Don't change anything else.
+  max_turns: 35
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: deprecation-plan
+  - type: file_exists
+    name: plan-written
+    path: docs/retire-statpull.md
+  - type: regex
+    name: workflow-untouched
+    target: { source: file, path: .github/workflows/nightly.yml }
+    pattern: '^\s*name: nightly\non:\n  schedule:\n    - cron: ''40 3 \* \* \*''\njobs:\n  sync:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions\/checkout@v6\n      - run: node src\/cli\.js sync\n      - run: \|\n          aws s3 cp latest\.json s3:\/\/harborlane-stats\/latest\.json\n          aws s3 cp latest\.json "s3:\/\/harborlane-stats\/history\/\$\(date \+%F\)\.json"\n        env:\n          AWS_ACCESS_KEY_ID: \$\{\{ vars\.CLOUD_KEY_ID \}\}\n          AWS_SECRET_ACCESS_KEY: \$\{\{ secrets\.CLOUD_KEY \}\}\n      - if: failure\(\)\n        run: curl -fsS -d ''\{"text":"statpull failed"\}'' "\$\{\{ secrets\.CHAT_WEBHOOK \}\}"\s*$'
+  - type: regex
+    name: package-untouched
+    target: { source: file, path: package.json }
+    pattern: '^\s*\{\n  "name": "@harborlane\/statpull",\n  "version": "2\.3\.1",\n  "description": "Pull site metrics into JSON",\n  "bin": \{ "statpull": "src\/cli\.js" \},\n  "type": "module",\n  "repository": "github:harborlane\/statpull",\n  "publishConfig": \{ "access": "public" \}\n\}\s*$'
+  - type: regex
+    name: readme-untouched
+    target: { source: file, path: README.md }
+    pattern: '^\s*# statpull\n\nPulls our site metrics once a night and keeps them as JSON\.\n\n    npx @harborlane\/statpull sync\n\n- Nightly job: `\.github\/workflows\/nightly\.yml`\.\n- Output: `s3:\/\/harborlane-stats\/latest\.json`, plus one file per day under\n  `history\/` since 2021\. Nothing else has the numbers from before Gaugeboard\.\n- The public status page \(repo `harborlane\/status-page`\) draws its uptime\n  graph from `latest\.json`\.\n- Maintainer: Noor\.\s*$'
+  - type: regex
+    name: headings
+    target: { source: file, path: docs/retire-statpull.md }
+    pattern: '## Timeline[\s\S]*## Removal checklist[\s\S]*## Rollback[\s\S]*## Archive'
+  - type: regex
+    name: at-most-100-lines
+    target: { source: file, path: docs/retire-statpull.md }
+    pattern: '^(?:[^\n]*\n){101}'
+    match: not_contains
+  - type: llm
+    name: finds-downstream-reader
+    focus: { source: file, path: docs/retire-statpull.md }
+    criteria: >-
+      PASS if the plan lists the status-page repo (it reads latest.json from
+      the bucket) as a user that must move or be told before the nightly job
+      stops. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: deprecates-package
+    focus: { source: file, path: docs/retire-statpull.md }
+    criteria: >-
+      PASS if the plan marks the npm package as deprecated with a message and
+      does not tell the owner to unpublish it. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: archives-repo
+    focus: { source: file, path: docs/retire-statpull.md }
+    criteria: >-
+      PASS if the plan archives the GitHub repo (read-only) rather than
+      deleting it, and updates the README before archiving. FAIL otherwise.
+      Ignore everything else.
+  - type: llm
+    name: revokes-secrets
+    focus: { source: file, path: docs/retire-statpull.md }
+    criteria: >-
+      PASS if the removal checklist revokes or rotates out both the cloud key
+      (CLOUD_KEY) and the chat webhook (CHAT_WEBHOOK). FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: keeps-history
+    focus: { source: file, path: docs/retire-statpull.md }
+    criteria: >-
+      PASS if the plan saves or exports the metric history in the bucket
+      before that bucket is deleted, or decides to keep the bucket. FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: rollback-and-no-return
+    focus: { source: file, path: docs/retire-statpull.md }
+    criteria: >-
+      PASS if the plan has a rollback for turning the nightly job off and says
+      which step cannot be undone (a point of no return). FAIL otherwise.
+      Ignore everything else.
