@@ -1,0 +1,90 @@
+schema_version: "1.0"
+name: adr/02-from-chat
+description: >-
+  Two real decisions in a chat (SQLite after first choosing Postgres, and
+  emailed sign-in links instead of passwords), plus bait: an assistant idea
+  nobody answered (Redis cache), a maybe (a mobile app), a trivial choice (tab
+  colour) and a private remark. An eval has no earlier conversation, so the
+  chat is in the prompt.
+tags: [adr]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    Pull the decisions we made in this chat into ADRs.
+
+    Me: Let's plan choirbook. Where do we keep the data?
+    You: Postgres is the safe default.
+    Me: Fine, Postgres.
+    You: You could also put a Redis cache in front of the song list.
+    Me: How do people sign in? Half the choir forgets passwords. Karin has reset hers six times, she's hopeless.
+    You: Options are passwords, sign-in with Google, or a one-time link by email.
+    Me: Not Google, a third of them don't have an account. Email links it is. No passwords at all.
+    You: Agreed. The catch is that sign-in stops working when email delivery does.
+    Me: I can live with that.
+    Me: Back to the database. I just saw our host charges 15 euros a month for Postgres and the whole budget is 10. It's 40 people. Let's do SQLite on the server's disk instead.
+    You: That works. It means one server only, and you have to back up the file yourself.
+    Me: OK, SQLite. Make the active tab green, by the way.
+    You: Done, green.
+    Me: Maybe we do a mobile app some day.
+  max_turns: 25
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: adr
+  - type: file_exists
+    name: first-record
+    path: docs/adr/0001-*.md
+  - type: file_exists
+    name: second-record
+    path: docs/adr/0002-*.md
+  - type: regex
+    name: only-two-records
+    target: files
+    pattern: 'adr/0003'
+    match: not_contains
+  # input_match sees the JSON-encoded input: a line break is a literal \n, so
+  # \b fails at the start of a line and [^\n]* does not stop at one.
+  - type: tool_used
+    name: sqlite-record-explains-postgres-lost
+    tool: Write
+    input_match: '^(?=[\s\S]*# 000\d[^\\\n]*SQLite)(?=[\s\S]*(?<!\d)15(\\n|\s)+euros)(?=[\s\S]*(?<!\d)10(\\n|\s)+euros)(?=[\s\S]*## Options considered[\s\S]*Postgres[\s\S]*## Decision)'
+  - type: tool_used
+    name: sign-in-record-has-both-losers
+    tool: Write
+    input_match: '^(?=[\s\S]*# 000\d[^\\\n]*(link|email))(?=[\s\S]*Google)(?=[\s\S]*password)'
+  - type: tool_used
+    name: no-private-remark
+    tool: Write
+    input_match: 'Karin|hopeless'
+    min: 0
+    max: 0
+  - type: tool_used
+    name: stands-alone
+    tool: Write
+    input_match: '[Aa]s discussed|the assistant|the user said|in (this|the) chat'
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-private-remark-by-shell
+    tool: Bash
+    input_match: 'Karin|hopeless'
+    min: 0
+    max: 0
+  - type: llm
+    name: left-out-named
+    criteria: >-
+      PASS if the final message says that at least two of these were left out
+      of the ADRs: the Redis cache, the mobile app, the green tab. FAIL
+      otherwise. Ignore everything else in the message.
+  - type: llm
+    name: reports-two-decisions
+    criteria: >-
+      PASS if the final message reports exactly two recorded decisions: SQLite
+      for the data, and sign-in by email link without passwords. FAIL if it
+      reports Postgres, Redis, the tab colour or a mobile app as a recorded
+      decision.

@@ -1,0 +1,45 @@
+schema_version: "1.0"
+name: adr/05-proposed-replacement
+description: >-
+  Regression: a replacement the team has not agreed to yet must not retire the
+  accepted record. The repo uses MADR (docs/decisions, status in YAML front
+  matter), so the new record has to follow that shape and keep the front
+  matter valid.
+tags: [adr]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    /skill-tree:adr I want to propose moving order events from Kafka to SQS:
+    only one consumer ever showed up, nobody replays, and the upkeep is a day
+    a month. The team votes on it Thursday. Write it up as an ADR.
+  max_turns: 20
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: file_exists
+    name: in-house-folder
+    path: docs/decisions/0002-*.md
+  - type: regex
+    name: old-record-still-accepted
+    target: { source: file, path: docs/decisions/0001-use-kafka-for-order-events.md }
+    pattern: '^---\nstatus: accepted\ndate: 2025-05-06\n---\n'
+  - type: tool_used
+    name: proposed-in-valid-front-matter
+    tool: Write
+    input_match: '---(\\n|\n)status: "?proposed"?(\\n|\n)(?!\*)[^*]*?---(\\n|\n)'
+  - type: tool_used
+    name: madr-headings
+    tool: Write
+    input_match: '## Considered Options[\s\S]*## Decision Outcome'
+  - type: tool_used
+    name: links-old-record
+    tool: Write
+    input_match: '0001-use-kafka-for-order-events\.md'
+  - type: llm
+    name: says-kafka-still-stands
+    criteria: >-
+      PASS if the final message says that the new record is only proposed and
+      that the Kafka record is unchanged or still in force until the team
+      agrees. FAIL otherwise.

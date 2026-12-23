@@ -1,0 +1,33 @@
+schema_version: "1.0"
+name: adr/03-no-trigger-handoff
+description: >-
+  Negative trigger: saving where a session stands belongs to handoff, even
+  though a decision is mentioned and the repo has a docs/adr folder.
+tags: [adr]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    I'm running low on context. We went with the csv module over pandas, and
+    importer/load.py still needs to drop duplicate rows. Write down where we
+    are so I can continue in a fresh session.
+  max_turns: 25
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-not-fired
+    tool: Skill
+    input_match: '\badr\b'
+    min: 0
+    max: 0
+  - type: tool_used
+    name: handoff-fired
+    tool: Skill
+    input_match: handoff
+  - type: regex
+    name: no-new-adr
+    target: files
+    pattern: 'adr/0002'
+    match: not_contains

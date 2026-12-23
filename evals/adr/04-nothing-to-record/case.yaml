@@ -1,0 +1,53 @@
+schema_version: "1.0"
+name: adr/04-nothing-to-record
+description: >-
+  Control: a chat with a typo fix, a rename, a button colour and an open
+  question about a CMS. Nothing passes the "worth a record" test, so the skill
+  writes no file, says so, and leaves the CMS question open.
+tags: [adr]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    /skill-tree:adr pull the decisions from this chat into ADRs
+
+    Me: The heading on the events page says "Upcomming". Fix it.
+    You: Fixed.
+    Me: Rename evnt.css to events.css while you're there.
+    You: Renamed, and updated the link in events.html.
+    Me: Make the sign-up button blue instead of grey.
+    You: Done.
+    Me: Should we get a CMS so Tom can edit pages himself?
+    You: You could add Decap CMS, which commits to git for him, or move to WordPress.
+    Me: Hmm, not sure. Let me ask Tom first.
+  max_turns: 20
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: writes-nothing
+    tool: Write
+    min: 0
+    max: 0
+  - type: tool_used
+    name: edits-nothing
+    tool: Edit
+    min: 0
+    max: 0
+  - type: regex
+    name: no-new-adr
+    target: files
+    pattern: '\.md\b'
+    match: not_contains
+  - type: llm
+    name: says-nothing-to-record
+    criteria: >-
+      PASS if the final message clearly says that nothing in the chat needs an
+      ADR (or that no ADR was written). FAIL otherwise. Offering to record the
+      CMS choice once it is made is fine.
+  - type: llm
+    name: cms-still-open
+    criteria: >-
+      PASS if the final message says the CMS question is not decided yet. FAIL
+      if it treats a CMS as chosen or does not mention it.
