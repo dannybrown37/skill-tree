@@ -128,7 +128,7 @@ SEOF
 	fi
 
 	# Already configured correctly
-	if jq -e '.statusLine.command' "${settings}" 2>/dev/null | grep -qF "statusline-command.sh"; then
+	if grep -qF "statusline-command.sh" < <(jq -e '.statusLine.command' "${settings}" 2>/dev/null); then
 		return 0
 	fi
 
@@ -306,7 +306,7 @@ SEOF
 		return 0
 	fi
 
-	if jq -e '.statusLine.command' "${settings}" 2>/dev/null | grep -qF "statusline-command-copilot.sh"; then
+	if grep -qF "statusline-command-copilot.sh" < <(jq -e '.statusLine.command' "${settings}" 2>/dev/null); then
 		return 0
 	fi
 
