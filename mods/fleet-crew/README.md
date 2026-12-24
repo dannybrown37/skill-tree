@@ -72,8 +72,9 @@ then drops them. The line hides when:
 - both windows have reset since the reading (one that has is dropped alone)
 - the agents need its row to keep their header
 
-The figures come from this session's own last reply, so an idle session's lag while other agents
-spend. After 5 minutes the line says so: `as of 2:25pm`.
+The figures come from this session's last reply. When it has been quiet for a minute, the open panel
+asks `/usage` instead, once a minute, so they keep up while other agents spend. If that fails, the
+line says how old it is after 5 minutes: `as of 2:25pm`.
 
 The next line counts each state. Below, the crew is sorted needs you, error, working, starting,
 done, idle, gone, so a short panel shows the active agents first.
@@ -107,11 +108,13 @@ A step bar shows when the agent reports progress with `fleet step <done> <total>
 ## How it works
 
 - Polls `fleet ls --json` every 3 s **only while the panel is open**, and writes state only when
-  the output changed. No network, no shell: the script runs by path
+  the output changed. No shell: the script runs by path
   (`$DOTFILES_DIR/scripts/fleet.sh`, then `~/projects/dotfiles/scripts/fleet.sh`, or the
   `fleetCommand` option).
 - Usage is `$.session.usage().rateLimits`, the figures the status line gets, read on the same 3 s
-  poll. It makes no request. `session.measure` marks when they were last fresh.
+  poll. `session.measure` marks when they were last fresh. If that is over a minute ago, it runs
+  `claude -p /usage --safe-mode --no-session-persistence` (about 3 s, no model call, no tokens) and
+  shows the newer of the two. A run with no figures (an API key, no network) waits 10 minutes.
 - Frames run on the panel's own frame clock (a `Client` surface module), so animation costs no
   hook calls. Reduced motion (the terminal's setting or the desktop's) holds a still frame; so
   does an unfocused window. VS Code and mobile get the still frame.

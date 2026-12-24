@@ -22,6 +22,7 @@ import {
   tally,
   usageFits,
   usageLine,
+  parseUsageReport,
   usageOf,
 } from './crew'
 import type { Layout } from './crew'
@@ -568,6 +569,33 @@ describe('usageFits', () => {
   for (const [name, members, rows, fits] of cases) {
     test(name, () => {
       expect(usageFits(members, { cols: 40, rows })).toBe(fits)
+    })
+  }
+})
+
+describe('parseUsageReport', () => {
+  const now = new Date(2026, 11, 31, 20, 0).getTime()
+  const at = (...when: [number, number, number, number, number?]): string => new Date(...when).toISOString()
+  const cases: [string, string, unknown[]][] = [
+    [
+      'both windows, and no other week',
+      'Warning: sign in again\nCurrent session: 52% used · 1h 4m of 5h · resets Dec 31, 11pm (America/New_York)\nCurrent week (all models): 90% used · day 7 of 7 · resets Jan 1, 2:30am (America/New_York)\nCurrent week (Opus): 7% used',
+      [
+        { kind: 'five_hour', percentUsed: 52, resetsAt: at(2026, 11, 31, 23) },
+        { kind: 'seven_day', percentUsed: 90, resetsAt: at(2027, 0, 1, 2, 30) },
+      ],
+    ],
+    ['a window not started has no reset', 'Current session: 0% used', [{ kind: 'five_hour', percentUsed: 0 }]],
+    ['noon and midnight', 'Current session: 1.5% used · resets Dec 31, 12pm\nCurrent week (all models): 2% used · resets Jan 1, 12am', [
+      { kind: 'five_hour', percentUsed: 1.5, resetsAt: at(2026, 11, 31, 12) },
+      { kind: 'seven_day', percentUsed: 2, resetsAt: at(2027, 0, 1, 0) },
+    ]],
+    ['a reset it cannot read is left out', 'Current session: 5% used · resets soon', [{ kind: 'five_hour', percentUsed: 5 }]],
+    ['no figures', 'You are using an API key.', []],
+  ]
+  for (const [name, report, limits] of cases) {
+    test(name, () => {
+      expect(parseUsageReport(report, now)).toEqual(limits as never)
     })
   }
 })
