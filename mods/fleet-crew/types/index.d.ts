@@ -22,8 +22,16 @@ export type UsageWindow = { label: string; percent: number; reset: string }
 /** Ready to draw: `reset` and `asOf` are local-time words, '' when there is nothing to say. */
 export type Usage = { windows: UsageWindow[]; asOf: string }
 
+/** What `/usage` last said, and when. */
+export type UsageCheck = { limits: { kind: string; percentUsed: number; resetsAt?: string }[]; at: number }
+
 declare module 'claude-code' {
   interface PluginState {
-    'fleet-crew': { crew: Shaped<Crew>; usage: Shaped<Usage>; usageReadAt: Shaped<number | null> }
+    'fleet-crew': {
+      crew: Shaped<Crew>
+      usage: Shaped<Usage>
+      usageReadAt: Shaped<number | null>
+      usageCheck: Shaped<UsageCheck | null>
+    }
   }
 }

@@ -32,7 +32,7 @@ const ROWS = [
   },
 ]
 
-type World = { placement?: string | undefined; runs: string[][]; out: { stdout: string; exitCode: number; stderr: string }; panes: string[]; slowPanes?: boolean }
+type World = { placement?: string | undefined; runs: string[][]; checks: string[][]; report: string; out: { stdout: string; exitCode: number; stderr: string }; panes: string[]; slowPanes?: boolean }
 
 async function boot($: Engine, on: On, world: World) {
   const clock = mock.clock(on, { now: 0 })
@@ -56,6 +56,10 @@ async function boot($: Engine, on: On, world: World) {
     return { value: undefined } as never
   })
   on('process.run', (_$, e) => {
+    if (e.argv[0] === 'claude') {
+      world.checks.push([...e.argv])
+      return { value: { stdout: world.report, stderr: '', exitCode: 0, isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     world.runs.push([...e.argv])
     return { value: { ...world.out, isStdoutTruncated: false, isStderrTruncated: false } }
   })
@@ -64,7 +68,7 @@ async function boot($: Engine, on: On, world: World) {
   return clock
 }
 
-const fresh = (): World => ({ runs: [], out: { stdout: JSON.stringify(ROWS), exitCode: 0, stderr: '' }, panes: [] })
+const fresh = (): World => ({ runs: [], checks: [], report: '', out: { stdout: JSON.stringify(ROWS), exitCode: 0, stderr: '' }, panes: [] })
 
 test('/crew opens the panel after one fleet poll, and closes it again', async ($, on) => {
   const world = fresh()
@@ -347,5 +351,59 @@ test('a failed usage read still shows the crew', async ($, on) => {
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: 'https-serve', in: 'stage' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /resets/, in: 'stage' })).toBeUndefined()
+  await ui.unmount()
+})
+
+const REPORT = 'Current session: 88% used · 2h of 5h · resets Jan 1, 11pm (UTC)\nCurrent week (all models): 91% used · resets Jan 3, 2am (UTC)\n'
+
+test('a quiet chat asks /usage once a minute, only while the panel is open, and shows the answer', async ($, on) => {
+  const world = { ...fresh(), report: REPORT }
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: LIMITS } }) as never)
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  const clock = await boot($, on, world)
+  await $.session.measure(measured(LIMITS))
+  await clock.advance(120_000)
+  expect(world.checks).toHaveLength(0)
+  await $.command.run({ command: 'crew', args: '' } as never)
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 100 }, surface: 'terminal' })
+  await clock.advance(6000)
+  expect(world.checks).toEqual([['claude', '-p', '/usage', '--safe-mode', '--no-session-persistence']])
+  expect(await ui.find({ type: 'Text', text: /^5h .*88%.*week .*91%/, in: 'stage' })).toBeDefined()
+  await clock.advance(60_000)
+  expect(world.checks).toHaveLength(2)
+  await $.command.run({ command: 'crew', args: '' } as never)
+  await clock.advance(180_000)
+  expect(world.checks).toHaveLength(2)
+  await ui.unmount()
+})
+
+test("the chat's own newer reading wins, and holds off the next check", async ($, on) => {
+  const world = { ...fresh(), report: REPORT }
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: LIMITS } }) as never)
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  const clock = await boot($, on, world)
+  await $.command.run({ command: 'crew', args: '' } as never)
+  await clock.advance(6000)
+  expect(world.checks).toHaveLength(1)
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 100 }, surface: 'terminal' })
+  await clock.advance(50_000)
+  await $.session.measure(measured(LIMITS))
+  await clock.advance(30_000)
+  expect(await ui.find({ type: 'Text', text: /^5h .*72%/, in: 'stage' })).toBeDefined()
+  expect(world.checks).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('a check with no figures keeps the last reading and waits ten minutes', async ($, on) => {
+  const world = { ...fresh(), report: 'You are using an API key.' }
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: LIMITS } }) as never)
+  const clock = await boot($, on, world)
+  await $.command.run({ command: 'crew', args: '' } as never)
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 100 }, surface: 'terminal' })
+  await clock.advance(9 * 60_000)
+  expect(world.checks).toHaveLength(1)
+  expect(await ui.find({ type: 'Text', text: /^5h .*72%/, in: 'stage' })).toBeDefined()
+  await clock.advance(2 * 60_000)
+  expect(world.checks).toHaveLength(2)
   await ui.unmount()
 })

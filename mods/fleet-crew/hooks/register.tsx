@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { CommandPresentation, EngineInterface, Register, Timer } from 'claude-code'
 
-import { fleetArgv, parseFleet, usageOf } from './crew'
+import { fleetArgv, parseFleet, parseUsageReport, usageOf } from './crew'
 import type { Include } from './crew'
 import { crewTree } from './draw'
 
@@ -9,11 +9,15 @@ const PANE = 'fleet-crew'
 const TITLE = 'Fleet crew'
 const POLL_MS = 3000
 const DOCK_COLUMNS = 110
+const CHECK_MS = 60_000
+const RETRY_MS = 10 * CHECK_MS
+const USAGE_ARGV = ['claude', '-p', '/usage', '--safe-mode', '--no-session-persistence']
 const crew = atom({ plugin: 'fleet-crew', key: 'crew' } as const, { members: [], error: '' }, { shape: 'crew-1' })
 
 const usage = atom({ plugin: 'fleet-crew', key: 'usage' } as const, { windows: [], asOf: '' }, { shape: 'usage-1' })
 // In state, not module scope: a reload must not make an old reading look fresh.
 const usageReadAt = atom({ plugin: 'fleet-crew', key: 'usageReadAt' } as const, null, { shape: 'usageReadAt-1' })
+const usageCheck = atom({ plugin: 'fleet-crew', key: 'usageCheck' } as const, null, { shape: 'usageCheck-1' })
 
 type Config = { include: Include; fleetCommand: string }
 
@@ -21,6 +25,8 @@ type Config = { include: Include; fleetCommand: string }
 let lastOut = ''
 let inFlight: Promise<void> | null = null
 let timer: Timer | null = null
+let nextCheckAt = 0
+let isChecking = false
 
 // A forced poll (opening the pane) waits for one in flight rather than being
 // dropped: that one may have skipped fleet because the pane was still closed.
@@ -38,11 +44,33 @@ async function poll($: EngineInterface, config: Config, force: boolean): Promise
   }
 }
 
-// The figures are the ones this session's last API response carried: no request.
 async function refreshUsage($: EngineInterface): Promise<void> {
   const { rateLimits } = await $.session.usage()
-  const next = usageOf(rateLimits, await read($, usageReadAt), await $.clock.now())
+  const readAt = await read($, usageReadAt)
+  const check = await read($, usageCheck)
+  const now = await $.clock.now()
+  const next = check && check.at > (readAt ?? 0) ? usageOf(check.limits, check.at, now) : usageOf(rateLimits, readAt, now)
   if (JSON.stringify(next) !== JSON.stringify(await read($, usage))) await update($, usage, () => next)
+}
+
+// A quiet session's own figures stand still while other agents spend, so ask
+// `/usage`, which calls no model and costs no tokens.
+async function checkUsage($: EngineInterface): Promise<void> {
+  const now = await $.clock.now()
+  const readAt = await read($, usageReadAt)
+  if (isChecking || now < nextCheckAt || (readAt !== null && now - readAt < CHECK_MS)) return
+  isChecking = true
+  nextCheckAt = now + RETRY_MS
+  try {
+    const { exitCode, stdout } = await $.process.run(USAGE_ARGV, { timeoutMs: 30_000 })
+    const limits = exitCode === 0 ? parseUsageReport(stdout, now) : []
+    if (limits.length === 0) return
+    nextCheckAt = now + CHECK_MS
+    await update($, usageCheck, () => ({ limits, at: now }))
+    await refreshUsage($)
+  } finally {
+    isChecking = false
+  }
 }
 
 // Runs fleet only while the pane is open, and writes state only when its
@@ -50,6 +78,8 @@ async function refreshUsage($: EngineInterface): Promise<void> {
 async function pollOnce($: EngineInterface, config: Config, force: boolean): Promise<void> {
   if (!force && !(await $.ui.panes()).some(p => p.id === PANE)) return
   await refreshUsage($).catch(() => undefined)
+  // Not awaited: it takes seconds, and the crew should not wait for it.
+  if (!force) void checkUsage($).catch(() => undefined)
   const argv = fleetArgv(config.fleetCommand, {
     home: (await $.env.get('HOME')) ?? '',
     dotfiles: (await $.env.get('DOTFILES_DIR')) ?? '',
@@ -96,6 +126,7 @@ export const register: Register = (on, options) => {
     // session.start comes again on /clear and resume in the same module:
     // one timer, and the next poll writes even if fleet's output is unchanged.
     lastOut = ''
+    nextCheckAt = 0
     timer?.cancel()
     timer = $.clock.every(POLL_MS, () => void poll($, config, false).catch(() => undefined))
     return started

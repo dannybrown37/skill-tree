@@ -559,6 +559,32 @@ export const usageOf = (limits: readonly SessionRateLimit[], readAt: number | nu
   return { windows, asOf: isStale ? clockTime(readAt) : '' }
 }
 
+const REPORT_LINES = [
+  ['five_hour', /^Current session: ([\d.]+)% used(.*)$/m],
+  ['seven_day', /^Current week \(all models\): ([\d.]+)% used(.*)$/m],
+] as const
+const RESET = /resets ([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?(am|pm)/
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+// `/usage` prints local time and no year, so a reset in January read in December is next year's.
+const resetTime = (text: string, now: number): string | undefined => {
+  const [, monthName = '', day, hour, minute = '0', half] = RESET.exec(text) ?? []
+  const month = MONTHS.indexOf(monthName)
+  if (month < 0) return undefined
+  const today = new Date(now)
+  const year = today.getFullYear() + (month < today.getMonth() ? 1 : 0)
+  return new Date(year, month, Number(day), (Number(hour) % 12) + (half === 'pm' ? 12 : 0), Number(minute)).toISOString()
+}
+
+/** The limits in what `claude -p /usage` prints; empty when it has none. */
+export const parseUsageReport = (report: string, now: number): SessionRateLimit[] =>
+  REPORT_LINES.flatMap(([kind, line]) => {
+    const found = line.exec(report)
+    if (!found) return []
+    const resetsAt = resetTime(found[2] ?? '', now)
+    return [{ kind, percentUsed: Number(found[1]), ...(resetsAt && { resetsAt }) }]
+  })
+
 export type UsagePart = { text: string; percent: number | null }
 
 const USAGE_STYLES = [
