@@ -237,7 +237,7 @@ add | next)
 		"${_rest[@]+"${_rest[@]}"}"
 	;;
 remove)
-	if ! printf '%s\n' "$@" | grep -qx -- '--item-title'; then
+	if ! grep -qx -- '--item-title' < <(printf '%s\n' "$@"); then
 		if _have_tty; then
 			_title="$(_pick_title "${_scope[@]+"${_scope[@]}"}")"
 			set -- --item-title "${_title}" "$@"
