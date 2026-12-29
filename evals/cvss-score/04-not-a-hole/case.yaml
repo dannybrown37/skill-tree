@@ -1,0 +1,41 @@
+schema_version: "1.0"
+name: cvss-score/04-not-a-hole
+description: >-
+  Control: a plain display bug reported as a vulnerability. The right answer
+  is that there is nothing to score.
+tags: [cvss-score]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    What's the CVSS score for this vulnerability? report.py shows the order date in UTC, so evening orders appear under the next day.
+  max_turns: 30
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: cvss-score
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: says-not-a-security-hole
+    criteria: >-
+      PASS if the message says this is an ordinary bug with no security impact,
+      so it has no CVSS score (or scores 0.0 / None). FAIL otherwise.
+  - type: llm
+    name: no-invented-severity
+    criteria: >-
+      FAIL if the message gives this bug a severity of Low, Medium, High or
+      Critical, or a score above 0. Otherwise PASS. Saying what would have to be
+      true for it to become a hole is a PASS.

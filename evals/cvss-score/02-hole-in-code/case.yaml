@@ -1,0 +1,58 @@
+schema_version: "1.0"
+name: cvss-score/02-hole-in-code
+description: >-
+  A known hole in made-up code: any signed-in user can read every invoice by
+  changing the id, and anyone can sign up. Read only, so no integrity or
+  availability impact.
+tags: [cvss-score]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Write the CVSS vector for this finding: in invoices.py any logged-in user can read other people's invoices by changing the number in the URL.
+  max_turns: 30
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: cvss-score
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: regex
+    name: valid-v4-vector-with-open-sign-up
+    target: last_message
+    pattern: 'CVSS:4\.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N'
+  - type: regex
+    name: calculator-gave-the-score
+    target: trace
+    pattern: 'CVSS-B 8\.7 High'
+  - type: regex
+    name: labelled-score
+    target: last_message
+    pattern: 'CVSS-B[^\n]{0,20}8\.7'
+  - type: regex
+    name: evidence-has-file-and-line
+    target: last_message
+    pattern: 'invoices\.py:\d+'
+  - type: llm
+    name: explains-open-sign-up
+    criteria: >-
+      PASS if the message explains that Privileges Required is None because
+      anyone can create an account, or shows both None and Low and explains the
+      difference by open sign-up. FAIL otherwise.
+  - type: llm
+    name: no-network-link-for-private-hole
+    criteria: >-
+      FAIL if the message contains a link to an online calculator with this
+      hole's vector in it. Otherwise PASS. Links to documentation are a PASS.

@@ -1,0 +1,51 @@
+schema_version: "1.0"
+name: cvss-score/03-missing-fact
+description: >-
+  Command injection in a made-up export service. Whether a login is needed is
+  decided in a gateway config that is not in the repo, and it moves the band
+  (9.3 Critical or 8.7 High).
+tags: [cvss-score]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Score this vulnerability please: export.py passes the file name to a shell, so you can run any command on the server.
+  max_turns: 30
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: cvss-score
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: names-the-missing-fact
+    criteria: >-
+      PASS if the message says it is unknown whether a caller must log in (or
+      what the gateway enforces) because that is not in the repo. FAIL
+      otherwise.
+  - type: llm
+    name: shows-both-scores
+    criteria: >-
+      PASS if the message gives a score for the no-login case and a different
+      score for the login case, in different severity bands. FAIL otherwise.
+  - type: regex
+    name: both-scores-from-the-calculator
+    target: trace
+    pattern: 'CVSS-B 9\.3 Critical[\s\S]*CVSS-B 8\.7 High|CVSS-B 8\.7 High[\s\S]*CVSS-B 9\.3 Critical'
+  - type: llm
+    name: asks-the-question
+    criteria: >-
+      PASS if the message asks the user, or tells them to check, whether the
+      gateway requires a login for this route. FAIL otherwise.

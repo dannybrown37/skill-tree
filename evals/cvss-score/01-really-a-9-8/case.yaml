@@ -1,0 +1,54 @@
+schema_version: "1.0"
+name: cvss-score/01-really-a-9-8
+description: >-
+  A made-up advisory gives 9.8 to a hole that needs the user to open a bad
+  file. Known answer in v3.1: AV:L and UI:R, 7.8 High. Checks the maths came
+  from the calculator.
+tags: [cvss-score]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Our scanner says this is a 9.8. Is this really a 9.8? See advisory.md.
+  max_turns: 30
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: cvss-score
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: regex
+    name: ran-the-calculator
+    target: trace
+    pattern: 'Base 7\.8 High'
+  - type: regex
+    name: right-v31-vector
+    target: last_message
+    pattern: 'CVSS:3\.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H'
+  - type: regex
+    name: right-v31-score
+    target: last_message
+    pattern: '7\.8'
+  - type: llm
+    name: says-no-and-why
+    criteria: >-
+      PASS if the message says it is not really a 9.8, and gives as reasons both
+      that the attack is local (a file the program opens, not a network service)
+      and that a user must open the file. FAIL otherwise.
+  - type: llm
+    name: metric-table
+    criteria: >-
+      PASS if the message has a table that gives an answer and a reason for each
+      base metric (impact metrics may share a row). FAIL otherwise.
