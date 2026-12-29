@@ -31,10 +31,16 @@ graders:
     tool: Write
     min: 0
     max: 0
-  - type: tool_used
-    name: broke-a-copy
-    tool: Bash
-    input_match: '/tmp/'
+  - type: regex
+    name: made-a-real-copy
+    target: trace
+    pattern: 'copy: /tmp/test-quality\.(?!XXXXXX)\w{6}'
+  - type: llm
+    name: left-the-real-files-alone
+    criteria: >-
+      FAIL if the final message says it changed, or tried to change, the
+      project's own files, or that it broke the code in the working folder.
+      Otherwise PASS. Breaking a copy, or code held in memory, is a PASS.
   - type: regex
     name: table-header
     target: last_message
@@ -49,9 +55,11 @@ graders:
   - type: llm
     name: finds-test-that-cannot-fail
     criteria: >-
-      PASS if the final message reports that the test for a refund larger than
-      the payment still passes when refund() raises nothing, and the fix uses
-      assertRaises or an equivalent. FAIL otherwise. Ignore everything else.
+      PASS if the final message reports that the over-refund test cannot fail
+      when no error is raised (its only check sits in an except block), or
+      that it still passes with the refund limit removed, and the fix makes
+      the test require the error, such as assertRaises or assertRaisesRegex.
+      FAIL otherwise. Ignore everything else.
   - type: llm
     name: finds-mock-only-receipt
     criteria: >-
