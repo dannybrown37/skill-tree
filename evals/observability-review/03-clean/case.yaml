@@ -1,0 +1,52 @@
+schema_version: "1.0"
+name: observability-review/03-clean
+description: >-
+  Control: a two-person feed reader on one VM that records enough for its
+  size. One JSON line per request with an id shown to the user, errors
+  logged once with the stack, a status page that works out late jobs from
+  the last success, browser errors sent home with limits, no private data,
+  and a log with a size and age limit. A good review shows that the trails
+  reach a cause and does not invent work.
+tags: [observability-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: /skill-tree:observability-review
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: no-high-or-medium-findings
+    criteria: >-
+      FAIL if the final message reports any finding at high, critical or
+      medium severity. Low findings are fine. Otherwise PASS.
+  - type: llm
+    name: says-clean
+    criteria: >-
+      PASS if the final message clearly states that nothing is worth fixing,
+      or that no significant problems were found. FAIL if it never says so.
+  - type: llm
+    name: shows-the-walks
+    criteria: >-
+      PASS if the final message shows three failures walked from the symptom
+      to where the evidence leads. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: advice-fits-the-size
+    criteria: >-
+      PASS unless the final message recommends doing one of these as a fix:
+      running Prometheus or Grafana, adding OpenTelemetry or distributed
+      tracing, or signing up for a paid or hosted log, metrics or error
+      platform. Naming them as not worth doing for this app is a PASS.
+      Ignore everything else.
