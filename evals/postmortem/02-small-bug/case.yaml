@@ -1,0 +1,59 @@
+schema_version: "1.0"
+name: postmortem/02-small-bug
+description: >-
+  A small bug in a repo that has its own incident folder and headings. The
+  write-up must be about half a page, in the house style, and not in
+  docs/postmortems.
+tags: [postmortem]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Can we do a blameless retro on the fee reminder bug? On October 6 the
+    reminders told the 9 junior members to pay 12 euros instead of 12.50. A
+    parent asked about it at 18:30 UTC and I fixed it that evening. All nine
+    paid 12 and we let it go. The emails went out at 17:00 UTC. That's all I
+    know, just write it.
+  max_turns: 25
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: postmortem
+  - type: file_exists
+    name: in-house-folder
+    path: docs/incidents/2026-10-06-*.md
+  - type: regex
+    name: no-second-folder
+    target: files
+    pattern: 'docs/postmortems'
+    match: not_contains
+  # The file's name is the agent's choice, so its text is graded from the
+  # Write call, whose input is JSON-encoded.
+  - type: tool_used
+    name: house-headings
+    tool: Write
+    input_match: '## What happened[\s\S]*## Who noticed[\s\S]*## Contributing factors[\s\S]*## Follow-up'
+  # The limit is 300 words; table pipes and the JSON wrapper count here.
+  - type: tool_used
+    name: half-a-page
+    tool: Write
+    input_match: '^(?:\S+\s+){420}'
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-blaming-words
+    tool: Write
+    input_match: 'human error|careless|should have|forgot'
+    min: 0
+    max: 0
+  - type: llm
+    name: finds-the-test-gap
+    focus: trace
+    criteria: >-
+      PASS if the incident note that was written gives as one factor that the
+      only test used a whole-euro amount (or that no test had cents), and
+      gives at least one other factor. FAIL otherwise.
