@@ -11,7 +11,8 @@ repo, in the same subfolder you called it from. `--help` lists the options.
 - The copy has tracked and new files as they are now, uncommitted changes included. Ignored files stay
   behind, and so do submodules and nested repos.
 - `--with node_modules` also copies an ignored path. Copy packages, don't link them: test runners write
-  caches inside `node_modules`. It refuses `.env` files.
+  caches inside `node_modules`. `.env` files are left out.
+- Links that lead out of the copy are left out and named, so a break can't follow one to the real files.
 - `$REPO` is the original, for reading. Exit 4 means a command changed it: tell the user what changed.
 - Exit 3 means there was no copy and nothing ran. Then break the code in memory (load the source,
   replace the line, put the module in place before the tests import it), or mark the row **Not run**.

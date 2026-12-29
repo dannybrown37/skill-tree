@@ -106,13 +106,65 @@ def test_with_copies_an_ignored_folder(repo: Path) -> None:
 
 @pytest.mark.parametrize(
     'path',
-    ['.env', '../other', '/etc', 'missing', '.git'],
+    ['.env', '../other', '/etc', 'missing', '.git', '.', './', 'src/..'],
 )
 def test_with_refuses_secrets_and_paths_outside(repo: Path, path: str) -> None:
     result = run('echo RAN', '--with', path, cwd=repo)
 
     assert result.returncode == EXIT_USAGE
     assert 'RAN' not in result.stdout
+
+
+def test_with_leaves_secrets_inside_the_folder_behind(repo: Path) -> None:
+    (repo / 'node_modules' / '.env.local').write_text('SECRET=3\n')
+    (repo / 'node_modules' / 'dep' / '.git').mkdir(parents=True)
+
+    result = run('find node_modules', '--with', 'node_modules', cwd=repo)
+
+    assert 'node_modules/dep.js' in result.stdout
+    assert '.env' not in result.stdout
+    assert '.git' not in result.stdout
+
+
+def test_with_merges_into_a_partly_tracked_folder(repo: Path) -> None:
+    (repo / '.gitignore').write_text('.env\ndata/*\n!data/.gitkeep\n')
+    (repo / 'data').mkdir()
+    (repo / 'data' / '.gitkeep').touch()
+    (repo / 'data' / 'rows.csv').write_text('1\n')
+
+    assert run('cat data/rows.csv', '--with', 'data', cwd=repo).stdout[
+        -2:
+    ] == ('1\n')
+
+
+def test_links_out_of_the_copy_are_left_out(repo: Path) -> None:
+    fees = repo / 'src' / 'fees.py'
+    (repo / 'out.py').symlink_to(fees)
+    (repo / 'in.py').symlink_to('src/fees.py')
+
+    result = run('echo broken > out.py; cat in.py', cwd=repo)
+
+    assert fees.read_text() == 'LIMIT = 5000\n'
+    assert 'LIMIT' in result.stdout
+    assert 'out.py' in result.stderr
+
+
+def test_with_copies_what_a_linked_folder_points_at(
+    repo: Path,
+    tmp_path: Path,
+) -> None:
+    real = tmp_path / 'packages'
+    (repo / 'node_modules').rename(real)
+    (repo / 'node_modules').symlink_to(real)
+
+    run(
+        'echo broken > node_modules/dep.js',
+        '--with',
+        'node_modules',
+        cwd=repo,
+    )
+
+    assert (real / 'dep.js').read_text() == 'x\n'
 
 
 def test_script_never_runs_when_there_is_no_copy(repo: Path) -> None:
@@ -134,8 +186,12 @@ def test_script_never_runs_outside_a_git_repo(tmp_path: Path) -> None:
     assert 'RAN' not in result.stdout
 
 
-def test_says_so_when_the_script_reached_the_real_repo(repo: Path) -> None:
-    result = run('echo oops >> "$REPO/src/fees.py"', cwd=repo)
+@pytest.mark.parametrize('path', ['src/fees.py', 'new file.txt'])
+def test_says_so_when_the_script_reached_the_real_repo(
+    repo: Path,
+    path: str,
+) -> None:
+    result = run(f'echo oops >> "$REPO/{path}"', cwd=repo)
 
     assert result.returncode == EXIT_REPO_CHANGED
     assert 'changed' in result.stderr

@@ -11,7 +11,7 @@ Run all of this through the tool in SKILL.md ([how](break-it.md)), never in the 
 
 | Cause | Look for | Make it fail | Fix |
 | --- | --- | --- | --- |
-| **Clock and zone** | `now()`, `today()`, `new Date()`, `time.time()` in test or code | `TZ=Pacific/Kiritimati`, a clock set to 23:59 or month end | [Pass the clock in, or freeze it](https://martinfowler.com/articles/nonDeterminism.html#Time): `vi.useFakeTimers()`, Playwright's `page.clock` |
+| **Clock and zone** | `now()`, `today()`, `new Date()`, `time.time()` in test or code | Both `TZ=Pacific/Kiritimati` and `TZ=Etc/GMT+12` (at any hour one of them is on another date than UTC), a clock set to 23:59 or month end | [Pass the clock in, or freeze it](https://martinfowler.com/articles/nonDeterminism.html#Time): `vi.useFakeTimers()`, Playwright's `page.clock` |
 | **Order and shared state** | Module globals, singletons, class attributes, wide-scope fixtures, `os.environ`, one database | Run it alone; then the file in reverse or shuffled | [Build the state fresh for each test](https://martinfowler.com/articles/nonDeterminism.html#LackOfIsolation); `monkeypatch`, `tmp_path` |
 | **Sleeps** | `sleep`, `setTimeout`, `waitForTimeout` | Slow the thing it waits for past the sleep | [Wait for the event, or poll with a time limit](https://martinfowler.com/articles/nonDeterminism.html#AsynchronousBehavior); in Playwright [never `waitForTimeout`](https://playwright.dev/docs/api/class-page#page-wait-for-timeout) |
 | **Network** | Real hostnames, no stub | Run with the network off | A fake or stub, or `page.route`; [don't test sites you don't control](https://playwright.dev/docs/best-practices#avoid-testing-third-party-dependencies) |
