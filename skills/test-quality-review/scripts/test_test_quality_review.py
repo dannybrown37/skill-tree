@@ -157,12 +157,8 @@ def test_with_copies_what_a_linked_folder_points_at(
     (repo / 'node_modules').rename(real)
     (repo / 'node_modules').symlink_to(real)
 
-    run(
-        'echo broken > node_modules/dep.js',
-        '--with',
-        'node_modules',
-        cwd=repo,
-    )
+    script = 'echo broken > node_modules/dep.js'
+    run(script, '--with', 'node_modules', cwd=repo)
 
     assert (real / 'dep.js').read_text() == 'x\n'
 
