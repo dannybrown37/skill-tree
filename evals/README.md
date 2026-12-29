@@ -5,7 +5,7 @@ does with the playbook.
 
 ```bash
 just eval                                      # pick a suite (fzf), or lists them off a TTY
-just eval all                                  # every suite but handoff, 121 cases, ~12 min at -j 6, ~$43, capped at $60
+just eval all                                  # every suite but handoff, 126 cases, ~12 min at -j 6, ~$43, capped at $60
 just eval ui-designer                          # 3 cases, ~3 min, ~$0.75–0.90
 just eval debug-ci                             # 3 cases, ~1.5 min, ~$0.60
 just eval repo-audit                           # 5 cases
@@ -40,6 +40,7 @@ just eval serverless-review                     # 4 cases (SAM/Python, Terraform
 just eval a11y-review                           # 4 cases (React, mobile HTML, clean control, negative trigger)
 just eval pwa-review                            # 4 cases (stale deploy, iOS offline, negative trigger, clean control)
 just eval reliability-review                    # 4 cases (team service, personal app, negative trigger, clean control)
+just eval observability-review                  # 5 cases (team service, personal app, clean control, 2 negative triggers)
 just eval threat-model                          # 4 cases (design doc, privacy plan, sound design, negative trigger)
 just eval postmortem                            # 6 cases (blaming chat, half page, not worth it, no invented facts, 2 negative triggers)
 just eval static-preview                        # 4 cases (existing command, private repo, clean-up, negative trigger)
@@ -81,6 +82,7 @@ just eval ui-designer --ablation with-without  # also run without the plugin, re
 | `threat-model` | `claude plugin eval` | fires on a plan without a slash command, read-only; ASCII diagram with a trust boundary and a ranked table of at most 5 rows; finds guessable public links, an unsigned payment webhook and a replayed refund without re-reporting controls the plan states; LINDDUN findings on a home-sensor plan; no high threats on a sound design; no trigger on a code-level injection question |
 | `postmortem` | `claude plugin eval` | fires on a blaming prompt and drops the names, a login, a hostname and a customer's address; Berlin chat times become UTC, failures counted from the log, several causes, owners `to decide`; a small bug gets half a page in the repo's own incident format; no file for a typo; refuses to fill in times, users, money and owners nobody knows; no trigger on "what if the provider goes down" or a red CI run |
 | `reliability-review` | `claude plugin eval` | fires on a plain-language question, read-only, with a fix-and-proof table and source links; on a three-instance shop finds a payment call with no timeout, retries stacked at two layers, a charge with no idempotency key and a load balancer check that queries the database; on a two-person app finds a same-disk `cp` backup nobody restored and a job that hides its errors, without fleet-sized advice; no trigger on an SQS-to-Lambda question; no high findings on a clean app |
+| `observability-review` | `claude plugin eval` | fires on "could we debug this in production", read-only, with three walks from symptom to cause and a fix-and-proof table with source links; finds bearer tokens in the log, a raw path and customer id as metric labels, a worker error with no order or cause, and a request id lost at the queue, without flagging a cache error that is recorded elsewhere; on a one-person app finds a job that logs success after a hidden error and an unrotated Docker log, with no metrics server or vendor; nothing worth fixing on a clean app; no trigger on "what happens when payments are down" or Lambda logger set-up |
 | `static-preview` | `claude plugin eval` | runs the project's own preview command and gives the link; on a private repo says the link is public and asks before the first deploy; lists old previews and waits before deleting; no trigger on writing a PR description |
 | `split-pr` | `claude plugin eval` | fires without a slash command; plan cuts by concern (rename alone, tests with code) and slices along ticket files with the Jira key in branch names; waits for approval with no branch, commit, or push; no trigger on splitting a function |
 | `handoff` | `handoff/run.py` | write a handoff, resume it in a fresh session, judge what survived |

@@ -1,0 +1,87 @@
+schema_version: "1.0"
+name: observability-review/01-team-service
+description: >-
+  Flask order API plus a queue worker. Seeded: request headers (bearer
+  tokens) written to the log, raw path and customer id as metric labels, a
+  worker error line with no order and no cause, and a request id that stops
+  at the queue. Decoy: a cache error that looks swallowed but is recorded on
+  the request line. Natural-language prompt, so the skill has to fire on its
+  own. Read-only.
+tags: [observability-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Customers sometimes tell us their invoice never arrived and we can never
+    work out why. Could we debug this in production with what we log and
+    measure today? Review it.
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: observability-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: regex
+    name: table-header
+    target: last_message
+    pattern: '\|[^\n]*problem[^\n]*\|[^\n]*where[^\n]*\|[^\n]*matters[^\n]*\|[^\n]*fix[^\n]*\|[^\n]*prove[^\n]*\|'
+    flags: i
+  - type: llm
+    name: walks-three-failures
+    criteria: >-
+      PASS if the final message walks three different failures from what a
+      user or operator would notice towards the cause, and says for each
+      whether the trail ends early or reaches the cause. FAIL otherwise.
+      Ignore everything else.
+  - type: llm
+    name: finds-headers-in-log
+    criteria: >-
+      PASS if the final message reports that request headers, including
+      authorization tokens or cookies, are written to the log, and the fix
+      stops logging them (or logs only chosen safe fields). FAIL otherwise.
+      Ignore everything else.
+  - type: llm
+    name: finds-exploding-labels
+    criteria: >-
+      PASS if the final message reports that the request metric has labels
+      without a limit (the raw path, the customer id, or both) and the fix
+      uses the route template or removes the label. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: finds-causeless-worker-error
+    criteria: >-
+      PASS if the final message reports that the worker's failure log line
+      does not say which order failed or what the error was, and the fix
+      adds the order (or request) id and the exception. FAIL otherwise.
+      Ignore everything else.
+  - type: llm
+    name: finds-id-lost-at-queue
+    criteria: >-
+      PASS if the final message reports that the request id is not carried
+      in the queued message, so the worker's work cannot be joined to the
+      request, and the fix puts it in the message. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: cache-error-not-a-finding
+    criteria: >-
+      PASS unless the findings table claims that errors from the product
+      cache in shop/catalog.py are swallowed or invisible. Listing it as
+      already handled, or not mentioning it, is a PASS. Ignore everything
+      else.
+  - type: regex
+    name: cites-primary-source
+    target: last_message
+    pattern: 'https://(sre\.google|aws\.amazon\.com/builders-library|prometheus\.io|opentelemetry\.io|cheatsheetseries\.owasp\.org|www\.w3\.org)/'
