@@ -3,49 +3,52 @@
 Mutation testing by hand: [put a bug in the code and see whether the tests notice](https://testing.googleblog.com/2021/04/mutation-testing.html).
 All green with the bug in place means the mutant [survived](https://stryker-mutator.io/docs/mutation-testing-elements/mutant-states-and-metrics/).
 
-## Make the copy
+## The tool
 
-From the repo root. This takes tracked and new files as they are now, uncommitted changes included, and
-leaves out ignored files such as `.env`. It writes nothing to the repo.
+`scripts/test-quality-review` reads commands from stdin and runs them with bash in a fresh copy of the
+repo, in the same subfolder you called it from. `--help` lists the options.
+
+- The copy has tracked and new files as they are now, uncommitted changes included. Ignored files stay
+  behind, and so do submodules and nested repos.
+- `--with node_modules` also copies an ignored path. Copy packages, don't link them: test runners write
+  caches inside `node_modules`. It refuses `.env` files.
+- `$REPO` is the original, for reading. Exit 4 means a command changed it: tell the user what changed.
+- Exit 3 means there was no copy and nothing ran. Then break the code in memory (load the source,
+  replace the line, put the module in place before the tests import it), or mark the row **Not run**.
+  Say which you did. Not a git repo gives the same exit.
+
+Put all the breaks for one file in one call:
 
 ```bash
-root="$PWD"
-copy="$(mktemp -d /tmp/test-quality.XXXXXX)"
-git ls-files -coz --exclude-standard |
-  while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then printf '%s\0' "$f"; fi; done |
-  tar --null -T - -cf - | tar -xf - -C "$copy"
+test-quality-review <<'SH'
+run() { echo "== $1"; "$REPO/.venv/bin/python" -m pytest -q -p no:cacheprovider tests/test_fees.py; cp "$REPO/src/fees.py" src/fees.py; }
+run baseline
+sed -i 's/^def fee.*/&\n    raise RuntimeError("canary")/' src/fees.py; run canary
+sed -i 's/>= 5000/> 5000/' src/fees.py; cmp -s src/fees.py "$REPO/src/fees.py" && echo "DID NOT APPLY"; run "limit >"
+SH
 ```
 
-Shell variables may not last between tool calls: note the real path and use it. Not a git repo: copy
-only the source, tests and config folders. If a test needs an ignored file, copy that one file, never
-`.env` or credentials. A git worktree also works, but it writes to `.git` and misses uncommitted work.
+A `sed` that matches nothing leaves the code whole, and the "break" survives. Check that each one applied.
+macOS `sed` needs `-i ''`.
 
-## Run in the copy
+## Python and TypeScript
 
-**Python.** Use the project's own interpreter, from inside the copy, with the copy's code first:
+**Python.** Use the project's own interpreter, as above. An editable install points at the **original**
+source, so tests can import the unbroken code. The tool sets `PYTHONPATH` to the copy's `src` and root to
+prevent that; add other source folders yourself.
 
-```bash
-cd "$copy" && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$copy/src:$copy" \
-  "$root/.venv/bin/python" -m pytest -q -p no:cacheprovider tests/test_fees.py
-```
-
-An editable install points at the **original** source. Without `PYTHONPATH` the tests import the
-unbroken code and every break "survives". `uv run` in the copy builds a new environment there; that is
-safe but may need the network.
-
-**TypeScript.** Copy the packages, don't link them; test runners write caches inside `node_modules`:
+**TypeScript.** With `--with node_modules`:
 
 ```bash
-cp -a "$root/node_modules" "$copy/" && cd "$copy"
-CI=1 npx vitest run src/fees.test.ts     # not watch mode
+npx vitest run src/fees.test.ts
 npx jest --ci src/fees.test.ts
-CI=1 npx playwright test tests/checkout.spec.ts --retries=0
+npx playwright test tests/checkout.spec.ts --retries=0
 ```
 
-- In a monorepo, `node_modules/@scope/pkg` may link back to the original source. The canary shows it.
-- `CI=1` and `--ci` stop [Jest](https://jestjs.io/docs/cli#--ci) and
+- The tool sets `CI=1`. That and `--ci` stop [Jest](https://jestjs.io/docs/cli#--ci) and
   [Vitest](https://vitest.dev/guide/snapshot.html#ci-behavior) from saving new snapshots, which would
   make a break pass.
+- In a monorepo, `node_modules/@scope/pkg` may link back to the original source. The canary shows it.
 - Playwright needs its server to run **from the copy**. Check `webServer` and `reuseExistingServer`: a
   dev server already on that port serves the unbroken code. Use a free port.
 - Turn retries off. A retried pass hides the red you are looking for.
@@ -59,10 +62,9 @@ CI=1 npx playwright test tests/checkout.spec.ts --retries=0
      `import.meta.url`) and fix the set-up.
    - Green, and the right copy was loaded: no test runs this code, or something swallows the error.
      That is a finding.
-3. **Break**, run, note the count of passed tests, restore from `$root`, and next.
+3. **Break**, run, note the count of passed tests, restore, and next.
 
-Restore with `cp "$root/src/fees.py" "$copy/src/fees.py"`. After the last one, run the baseline once
-more, then `rm -rf` the copy. Check `git status` in the repo looks as it did before you started.
+Run the baseline once more after the last break.
 
 ## Which breaks
 

@@ -21,8 +21,20 @@ question ─► scope + size ─► read code, then tests ─► suspects
 ```
 
 **Read-only.** Never edit, format, install into, or update snapshots in the user's working tree,
-and never `git stash`, `checkout` or `reset` it. All breaking happens in a copy under `/tmp`.
-Report fixes; make them only if the user asks afterwards.
+and never `git stash`, `checkout` or `reset` it. Report fixes; make them only if asked afterwards.
+
+**Every command that changes a file goes through this tool**, flaky-test checks and trying out your
+own fixes included. It copies the repo to `/tmp`, runs your commands there, and deletes the copy:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT:-${SKILL_TREE_DIR:-$HOME/projects/skill-tree}}/skills/test-quality-review/scripts/test-quality-review" <<'SH'
+sed -i 's/total >= 5000/total > 5000/' src/fees.py && git diff --no-index "$REPO/src/fees.py" src/fees.py
+python3 -m pytest -q -p no:cacheprovider tests/test_fees.py
+SH
+```
+
+Don't write your own `mktemp`, `cp` and `cd`: when the copy fails, the next line edits the real files.
+If the tool can't make a copy it runs nothing. Then test in memory, or mark the row **Not run**.
 
 ## 1. Scope and size
 
@@ -66,7 +78,7 @@ Suspects to look for, with examples and fixes in [weak-tests](references/weak-te
 
 A suspicion is not a finding. Follow [break-it](references/break-it.md) for the commands and traps:
 
-1. **Copy** the repo to a new folder under `/tmp`. Leave out ignored files, so no `.env` goes along.
+1. **Copy**: the tool above, a fresh copy each call. Ignored files such as `.env` stay behind.
 2. **Baseline**: the tests pass in the copy, unchanged.
 3. **Canary**: make the code under test throw. The tests must go red. Still green means the tests
    run a different copy of the code (common with editable installs and linked packages) or never
@@ -75,7 +87,7 @@ A suspicion is not a finding. Follow [break-it](references/break-it.md) for the 
    swallow an error, return the wrong field.
 5. **Run every test that could catch it**, not only the suspect. All green: the break survived, and
    you have a finding. Any red: the behaviour is covered; drop it.
-6. **Restore** that file in the copy before the next break. Delete the copy at the end.
+6. **Restore** from `$REPO` before the next break in the same call.
 
 Up to about ten breaks, riskiest first. A survivor counts only if a real user or caller would be
 hurt: [breaks in log lines, tuning values or equivalent code are noise](https://testing.googleblog.com/2021/04/mutation-testing.html),

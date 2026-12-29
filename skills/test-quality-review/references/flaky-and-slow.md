@@ -7,7 +7,7 @@ It may also be a true bug in the code, such as a race, so find the cause before 
 ## Find the cause by reading, then make it fail on purpose
 
 Repeating a test 100 times proves little if the trigger is midnight. Work out the trigger, then set it.
-Run all of this in a copy ([break-it](break-it.md)).
+Run all of this through the tool in SKILL.md ([how](break-it.md)), never in the real folder.
 
 | Cause | Look for | Make it fail | Fix |
 | --- | --- | --- | --- |
