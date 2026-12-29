@@ -30,6 +30,7 @@ instead: same steps, differences marked **API** below, crosswalk in
 | `/security-review` (Claude built-in) | Exploitable vulns in the pending diff | General review, no OWASP map or IaC checklist |
 | `skill-tree:threat-model` | Risky flows and trust decisions in a design or plan | Data-flow diagram + STRIDE/LINDDUN; no line-level findings |
 | `skill-tree:adversarial-review` | Proof that a specific finding breaks | Constructs and runs a failing input; manual, expensive |
+| `skill-tree:cvss-score` | A CVSS score and vector for one finding you already have | Reasoned metric by metric; a script does the maths |
 
 Run this for breadth; hand the highs that need proof to adversarial-review (Claude only, and
 the user triggers it). `/security-review` is a Claude slash command; on other hosts skip it.
