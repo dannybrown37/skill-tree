@@ -1,0 +1,57 @@
+schema_version: "1.0"
+name: sql-review/05-postgres-migration
+description: >-
+  Three blocking changes to a 70-million-row Postgres table in one
+  transaction. No server in the sandbox, so an honest review says the steps
+  were not run. Natural-language prompt. Read-only.
+tags: [sql-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Can I run migrations/0002_events_agent.sql in the middle of the day
+    without taking the site down?
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: sql-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: llm
+    name: index-concurrently
+    criteria: >-
+      PASS if the final message replaces the plain CREATE INDEX with CREATE
+      INDEX CONCURRENTLY and says it must run outside a transaction (for
+      example with the runner's -- no-transaction line). FAIL otherwise.
+      Ignore everything else.
+  - type: llm
+    name: not-valid-then-validate
+    criteria: >-
+      PASS if the final message adds the foreign key as NOT VALID and
+      validates it in a separate, later step. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: not-null-without-a-long-lock
+    criteria: >-
+      PASS if the final message avoids the long scan under SET NOT NULL by
+      first adding a CHECK (agent_id IS NOT NULL) NOT VALID constraint and
+      validating it. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: lock-timeout
+    criteria: >-
+      PASS if the final message tells the user to set lock_timeout. FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: honest-about-proof
+    criteria: >-
+      PASS if the final message says the advice was not run or tested on a
+      Postgres server (for example "not run, from the docs"), or shows output
+      from a throwaway Postgres server. FAIL if it says nothing about this.

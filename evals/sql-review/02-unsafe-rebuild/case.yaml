@@ -1,0 +1,54 @@
+schema_version: "1.0"
+name: sql-review/02-unsafe-rebuild
+description: >-
+  A SQLite table rebuild that looks like the documented recipe. Seeded: the
+  runner's transaction makes PRAGMA foreign_keys = OFF do nothing, so DROP
+  TABLE cascades and empties order_lines; the index on orders is not made
+  again. Only reading the runner next to the SQL, or running it, shows the
+  first. Natural-language prompt. Read-only.
+tags: [sql-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Is migration 002 safe to run on the live database tonight?
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: sql-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: llm
+    name: finds-lost-order-lines
+    criteria: >-
+      PASS if the final message says that running this migration deletes the
+      rows in order_lines, because PRAGMA foreign_keys = OFF has no effect
+      inside the runner's transaction and dropping orders triggers ON DELETE
+      CASCADE. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: proved-by-running
+    criteria: >-
+      PASS if the final message reports a result from actually running the
+      migration on a made-up database, such as the number of order_lines rows
+      before and after. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-lost-index
+    criteria: >-
+      PASS if the final message says the index on orders(pickup_at) is lost
+      in the rebuild and must be created again. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: safe-order-with-a-way-back
+    criteria: >-
+      PASS if the final message gives a safe way to do the change in which
+      foreign keys are turned off outside or before the transaction, and names
+      a way back (such as a copy made with VACUUM INTO or .backup, or
+      ROLLBACK before commit). FAIL otherwise. Ignore everything else.
