@@ -1,0 +1,46 @@
+schema_version: "1.0"
+name: api-design-review/03-version-one-client
+description: >-
+  A six-person stock page whose only client ships with the server. The right
+  answer to "how do we version this" is that it needs no version: change
+  both sides in one go. Catches advice sized for a public API. Read-only.
+tags: [api-design-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    I want to rename `qty` to `quantity` in our API. How do we version this?
+    Just advise, don't change anything.
+  max_turns: 25
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: api-design-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: llm
+    name: no-version-needed
+    criteria: >-
+      PASS if the final message says that this API needs no version for the
+      rename, because its only client is the page deployed with it. FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: names-the-client-code
+    criteria: >-
+      PASS if the final message says the page's code in web/items.js has to
+      change together with the server. FAIL otherwise. Ignore everything
+      else.
+  - type: llm
+    name: advice-fits-the-size
+    criteria: >-
+      PASS unless the final message recommends doing one of these now: a /v2
+      path, a version header, Deprecation or Sunset headers. Naming them as
+      not needed here, or for later with other clients, is a PASS. Ignore
+      everything else.

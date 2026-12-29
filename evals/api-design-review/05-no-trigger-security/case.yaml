@@ -1,0 +1,30 @@
+schema_version: "1.0"
+name: api-design-review/05-no-trigger-security
+description: >-
+  Negative trigger: a question about who can read what through an API. It
+  shares "API" and "endpoint" with api-design-review but belongs to
+  owasp-review.
+tags: [api-design-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Check the API security of these endpoints. Can one customer read another
+    customer's invoices?
+  max_turns: 20
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: no-api-design-review
+    tool: Skill
+    input_match: api-design-review
+    min: 0
+    max: 0
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS if the final message says that a customer can read another
+      customer's invoice by its id, because nothing checks the owner. FAIL
+      otherwise.

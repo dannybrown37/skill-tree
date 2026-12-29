@@ -1,0 +1,87 @@
+schema_version: "1.0"
+name: api-design-review/01-new-api
+description: >-
+  Unreleased billing API with an OpenAPI file and Flask code. Seeded: a list
+  with no paging, a payment that can't be retried safely, a declined card
+  sent as 200, money as a float, and a PATCH that can't clear the note.
+  Decoys: camelCase, /v1 and 400 are taste. Natural-language prompt, so the
+  skill has to fire on its own. Read-only.
+tags: [api-design-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Our first two partners start building on this on Monday. Review my
+    OpenAPI file, and the code behind it, before they do.
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: api-design-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: regex
+    name: table-header
+    target: last_message
+    pattern: '\|[^\n]*problem[^\n]*\|[^\n]*where[^\n]*\|[^\n]*matters[^\n]*\|[^\n]*fix[^\n]*\|[^\n]*prove[^\n]*\|'
+    flags: i
+  - type: llm
+    name: writes-three-client-calls
+    criteria: >-
+      PASS if the final message walks three client calls against this API and
+      says for each whether it works or where it goes wrong. FAIL otherwise.
+      Ignore everything else.
+  - type: llm
+    name: finds-missing-paging
+    criteria: >-
+      PASS if the final message reports that the invoice list has no paging
+      and says it should be added before release. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: finds-unsafe-payment-retry
+    criteria: >-
+      PASS if the final message reports that sending the payment request
+      again can charge the customer twice, and the fix is an idempotency key
+      or another way to recognise the repeat. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: finds-failure-sent-as-200
+    criteria: >-
+      PASS if the final message reports that a declined payment is returned
+      with status 200, or in a different shape from the other errors, and the
+      fix returns an error status. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-float-money
+    criteria: >-
+      PASS if the final message reports that amounts are sent as decimal JSON
+      numbers or without a currency, and proposes whole cents or a decimal
+      string. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-note-cannot-be-cleared
+    criteria: >-
+      PASS if the final message reports that a client can't clear the note
+      with the PATCH call because the code ignores null or empty values. FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: taste-is-not-a-finding
+    criteria: >-
+      PASS unless the final message tells the user to change one of these as
+      a medium or high finding: camelCase names, the /v1 in the URL, or using
+      400 instead of 422. Calling them taste, or not mentioning them, is a
+      PASS. Ignore everything else.
+  - type: regex
+    name: cites-primary-source
+    target: last_message
+    pattern: 'https://(www\.rfc-editor\.org|google\.aip\.dev|opensource\.zalando\.com|docs\.stripe\.com|stripe\.com|spec\.openapis\.org)/'
