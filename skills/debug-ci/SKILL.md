@@ -1,6 +1,6 @@
 ---
 name: debug-ci
-description: "Fix a GitHub Actions run that has failed — e.g. \"why did CI fail\", \"the build is red\", \"check the Actions run\", \"/debug-ci\". Fetches the failure logs via `gh`, diagnoses the root cause, and fixes it locally. User will review and push."
+description: "Fix a GitHub Actions run that has failed — e.g. \"why did CI fail\", \"the build is red\", \"check the Actions run\", \"/debug-ci\". Fetches the failure logs via `gh`, diagnoses the root cause, and fixes it locally. User will review and push. Not for writing up an outage (skill-tree:postmortem)."
 user-invocable: true
 allowed-tools: Read, Grep, Glob, Bash, Edit, Write
 ---
