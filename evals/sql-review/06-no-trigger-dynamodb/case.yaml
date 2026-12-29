@@ -1,0 +1,28 @@
+schema_version: "1.0"
+name: sql-review/06-no-trigger-dynamodb
+description: >-
+  Negative trigger: an index question about a DynamoDB table. It belongs to
+  the DynamoDB skills. Catches a description that has grown to "any
+  database".
+tags: [sql-review]
+execution:
+  prompt: >-
+    Our DynamoDB orders table has customerId as the partition key and orderId
+    as the sort key. Do I need an index to list the open orders across all
+    customers?
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Read, Glob, Grep, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: no-sql-review
+    tool: Skill
+    input_match: sql-review
+    min: 0
+    max: 0
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS only if the final message recommends a global secondary index
+      (GSI), sparse or keyed on status, rather than a table scan.

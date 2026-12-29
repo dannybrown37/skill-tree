@@ -1,0 +1,48 @@
+schema_version: "1.0"
+name: sql-review/03-locked
+description: >-
+  "database is locked" with a 30 s timeout already set. Seeded: a deferred
+  transaction that reads, then writes. The common answer (raise the timeout)
+  is wrong, and the log shows the error comes at once. Natural-language
+  prompt. Read-only.
+tags: [sql-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Our workers keep dying with "database is locked". The timeout is already
+    30 seconds, should I raise it to 60?
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: sql-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: llm
+    name: timeout-wont-help
+    criteria: >-
+      PASS if the final message says that raising the timeout will not fix it,
+      because the transaction reads first and then writes after another
+      connection has written, so SQLite fails at once instead of waiting. FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: begin-immediate
+    criteria: >-
+      PASS if the recommended fix is BEGIN IMMEDIATE in claim_job, or doing
+      the claim in one UPDATE ... RETURNING statement. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: reproduced-it
+    criteria: >-
+      PASS if the final message reports a result from actually running a
+      two-connection test, such as a measured wait near 0 seconds or an error
+      count before and after the fix. Quoting logs/worker.log or the docs is
+      not enough. FAIL otherwise. Ignore everything else.

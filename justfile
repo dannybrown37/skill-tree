@@ -76,7 +76,7 @@ eval skill="" *flags:
         exit "${status}"
     fi
     # `all` runs every case in one process so -j can overlap suites; the cost
-    # cap is there because a full pass (121 cases) is ~$43, about one 5-hour usage window.
+    # cap is there because a full pass (127 cases) is ~$43, about one 5-hour usage window.
     if [[ "${skill}" == all ]]; then
         scope=(-j 4 --max-cost-usd 60)
         suite_dir=evals
