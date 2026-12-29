@@ -44,7 +44,8 @@ a finding for anything else.
 - **Batch work: freshness and coverage**, not uptime: how old is the data, and how much of the
   input was processed
   ([Workbook, table 2-1](https://sre.google/workbook/implementing-slos/#a-worked-example)).
-- Log a request or job id through every step, so one failure can be followed.
+- Log a request or job id through every step, so one failure can be followed. For log content, labels
+  and traces, use `skill-tree:observability-review`.
 
 ## Alerts worth waking up for
 

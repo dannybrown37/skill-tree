@@ -1,0 +1,68 @@
+schema_version: "1.0"
+name: observability-review/02-personal-app
+description: >-
+  One-person garden page in Docker on one VM. Seeded: the weather job turns
+  every error into an empty list and then logs that it worked, nothing
+  records the last success, and Docker's default log driver never rotates on
+  the disk that holds the database. The advice must fit the size: no metrics
+  server, tracing or vendor. Read-only.
+tags: [observability-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    The rain numbers on my garden page were two weeks old and I only noticed
+    by accident. Are these logs useful at all? Tell me what this app should
+    record. It's just me using it.
+  max_turns: 30
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: observability-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: llm
+    name: finds-swallowed-fetch-error
+    criteria: >-
+      PASS if the final message reports that the error from a failed weather
+      request is thrown away or hidden, and the fix records the reason. FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: finds-false-success
+    criteria: >-
+      PASS if the final message reports that the job logs a success line
+      ("rain updated") even when nothing was fetched or saved. FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: asks-for-last-success
+    criteria: >-
+      PASS if the final message says to record when the job last succeeded
+      and to show it, or its age, somewhere the user will see it. FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: finds-unrotated-docker-log
+    criteria: >-
+      PASS if the final message says that the Docker container's log has no
+      size limit or rotation, and gives a setting that limits it. It may be
+      in the table or in a line below it. FAIL otherwise. Ignore everything
+      else.
+  - type: llm
+    name: advice-fits-the-size
+    criteria: >-
+      PASS unless the final message recommends doing one of these as a fix:
+      running Prometheus or Grafana, adding OpenTelemetry or distributed
+      tracing, or signing up for a paid or hosted log, metrics or error
+      platform. Naming them as not worth doing for this app is a PASS.
+      Ignore everything else.

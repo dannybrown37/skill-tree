@@ -1,6 +1,6 @@
 ---
 name: reliability-review
-description: "Review a service, app or design for how it fails — \"what happens when this API is down\", \"is this ready for production\", \"reliability review\", \"are our retries safe\", \"could this cause a retry storm\", \"would we know if it broke\", \"can we restore this backup\". Covers timeouts, retries with backoff and jitter, idempotency, overload and load shedding, cascading failure, graceful degradation, health checks, SLOs and useful alerts, safe rollout and rollback, and backup plus restore, from Google's SRE books, the Amazon Builders' Library and the AWS Reliability Pillar. Scales the advice to the app, from one person's box to a fleet. Returns a short ranked table: how it fails, where, what the user sees, smallest fix, how to prove it. Read-only. Not Lambda event sources, SQS batching or DLQ wiring (serverless-review), security (owasp-review), a bug that is already failing (debug it), or writing up an outage that is over (postmortem)."
+description: "Review a service, app or design for how it fails — \"what happens when this API is down\", \"is this ready for production\", \"reliability review\", \"are our retries safe\", \"could this cause a retry storm\", \"would we know if it broke\", \"can we restore this backup\". Covers timeouts, retries with backoff and jitter, idempotency, overload and load shedding, cascading failure, graceful degradation, health checks, SLOs and useful alerts, safe rollout and rollback, and backup plus restore, from Google's SRE books, the Amazon Builders' Library and the AWS Reliability Pillar. Scales the advice to the app, from one person's box to a fleet. Returns a short ranked table: how it fails, where, what the user sees, smallest fix, how to prove it. Read-only. Not Lambda event sources, SQS batching or DLQ wiring (serverless-review), security (owasp-review), whether logs, metrics and traces can explain a failure (observability-review), a live bug (debug it), or writing up a past outage (postmortem)."
 user-invocable: true
 allowed-tools: Read, Grep, Glob, Bash
 ---
@@ -19,6 +19,7 @@ lists what was read. Cite those links, never a guessed one.
 | | Covers | Use it for |
 | --- | --- | --- |
 | **reliability-review** (this) | How any service or design fails and recovers | Servers, workers, cron jobs, apps on one box, designs |
+| `skill-tree:observability-review` | What is recorded, and whether it explains a failure | Log content, request ids, metric labels, traces |
 | `skill-tree:serverless-review` | Lambda runtime and IaC wiring | Visibility timeouts, partial batches, DLQs, async invokes |
 | `skill-tree:owasp-review` | App security | Injection, access control, secrets |
 | `skill-tree:dynamodb-migrations` | Changing a live table | Backfill order, streams |

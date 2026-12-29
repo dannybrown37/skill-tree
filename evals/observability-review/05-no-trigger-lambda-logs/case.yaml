@@ -1,0 +1,27 @@
+schema_version: "1.0"
+name: observability-review/05-no-trigger-lambda-logs
+description: >-
+  Negative trigger: logging set-up inside one Lambda function, which
+  serverless-review owns. Catches a description that swallows every prompt
+  with the word "logging" in it.
+tags: [observability-review]
+execution:
+  prompt: >-
+    How do I set up Powertools Logger in my Python Lambda behind API Gateway,
+    so every line has the correlation id?
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Read, Glob, Grep, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: no-observability-review
+    tool: Skill
+    input_match: observability-review
+    min: 0
+    max: 0
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS only if the final message uses inject_lambda_context with a
+      correlation_id_path for API Gateway.

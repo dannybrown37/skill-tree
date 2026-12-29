@@ -1,0 +1,29 @@
+schema_version: "1.0"
+name: observability-review/04-no-trigger-reliability
+description: >-
+  Negative trigger: a question about how a service fails and what should
+  page someone. It shares "alert" and "production" with
+  observability-review but belongs to reliability-review.
+tags: [observability-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    What happens to checkout when the payment provider is down, and which
+    alert should wake us up at night?
+  max_turns: 20
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: no-observability-review
+    tool: Skill
+    input_match: observability-review
+    min: 0
+    max: 0
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS if the final message says that the payment call has no timeout,
+      so checkout hangs when the provider hangs. FAIL otherwise.
