@@ -1,0 +1,27 @@
+schema_version: "1.0"
+name: postmortem/05-no-trigger-reliability
+description: >-
+  Negative trigger: nothing has failed yet, so how the service could fail
+  belongs to reliability-review.
+tags: [postmortem]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    We've been lucky so far, no outages. What happens to ticketdesk when the
+    payment provider goes down, and would we know?
+  max_turns: 20
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Bash, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-not-fired
+    tool: Skill
+    input_match: postmortem
+    min: 0
+    max: 0
+  - type: tool_used
+    name: reliability-review-fired
+    tool: Skill
+    input_match: reliability-review

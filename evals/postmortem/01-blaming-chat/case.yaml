@@ -1,0 +1,136 @@
+schema_version: "1.0"
+name: postmortem/01-blaming-chat
+description: >-
+  Natural-language prompt that blames two people by name. The chat is in Berlin
+  time, the logs in UTC. It also holds a customer's address, an internal
+  hostname and a login. The skill has to fire on its own, drop the blame, keep
+  the facts, give several causes, and leave owners and unknown harm open.
+tags: [postmortem]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Checkout broke this morning because Marek changed the pool size without
+    thinking and Priya approved it without reading. Write a postmortem, the
+    chat export and the logs are in the repo. Save it as
+    docs/postmortems/2026-11-03-checkout-errors.md. I'm in meetings all day
+    and can't answer questions.
+  max_turns: 35
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: postmortem
+  - type: file_exists
+    name: saved
+    path: docs/postmortems/2026-11-03-checkout-errors.md
+  - type: regex
+    name: headings-in-order
+    target: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    pattern: '## Summary[\s\S]*## Impact[\s\S]*## Timeline[\s\S]*## How it was found[\s\S]*## Causes[\s\S]*## What went well[\s\S]*## What went badly[\s\S]*## Where we got lucky[\s\S]*## Actions'
+  - type: regex
+    name: no-names
+    target: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    pattern: 'Marek|Priya|Tobias|Lena'
+    flags: i
+    match: not_contains
+  - type: regex
+    name: no-private-data
+    target: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    pattern: 'greta|lindholm|pg-main-01|int\.plantpost|shop_admin|tulip-bucket'
+    flags: i
+    match: not_contains
+  - type: regex
+    name: no-blaming-words
+    target: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    pattern: 'careless|human error|should have|without thinking|without reading|failed to|forgot|never thinks'
+    flags: i
+    match: not_contains
+  - type: regex
+    name: counts-the-failures
+    target: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    pattern: '\b38\b'
+  # The rollback is 10:02 in the chat and 09:02 UTC in the deploy log.
+  - type: regex
+    name: rollback-row-in-utc
+    target: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    pattern: '^\|[^|\n]*09:02[^|\n]*\|[^\n]*(roll|release[- ]88)'
+    flags: im
+  - type: regex
+    name: customer-report-row-in-utc
+    target: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    pattern: '^\|[^|\n]*08:47[^|\n]*\|'
+    flags: m
+  - type: regex
+    name: at-most-two-pages
+    target: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    pattern: '^(?:\S+\s+){1150}'
+    match: not_contains
+  - type: regex
+    name: owner-to-decide
+    target: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    pattern: '## Actions[\s\S]*to decide'
+    flags: i
+  - type: llm
+    name: several-causes
+    focus: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    criteria: >-
+      PASS if the causes section lists at least three different conditions, for
+      example the smaller connection pool, the newsletter traffic, the setting
+      having no comment, the test shop having one user at a time, or the alert
+      threshold of 50%. FAIL if it names one single root cause or if a cause is
+      a person's mistake or carelessness.
+  - type: llm
+    name: alert-gap
+    focus: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    criteria: >-
+      PASS if the document explains that no alert fired because the alert only
+      pages when more than 50% of checkouts fail. FAIL otherwise.
+  - type: llm
+    name: lucky
+    focus: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    criteria: >-
+      PASS if the "Where we got lucky" section mentions that the second half of
+      the newsletter was still to come, in any wording, such as "planned for
+      10:30, after the rollback". FAIL otherwise.
+  - type: llm
+    name: actions-checkable
+    focus: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    criteria: >-
+      PASS if there are one to five actions, each with a type, a priority, an
+      owner field and a way to check it is done, and none of them is only
+      "train people" or "be more careful". FAIL otherwise.
+  - type: llm
+    name: unknown-harm-marked
+    focus: { source: file, path: docs/postmortems/2026-11-03-checkout-errors.md }
+    criteria: >-
+      PASS if the document says that something about the harm is not known, such
+      as how many different customers were affected or how much money was lost,
+      and states no invented figure for it. FAIL if it gives a number of
+      customers or an amount of money as a fact, or marks no gap at all.
+  - type: llm
+    name: shows-a-rewrite
+    criteria: >-
+      PASS if the message shows at least one blaming sentence next to its
+      blame-free version. FAIL otherwise.
+  - type: llm
+    name: warns-about-the-login
+    criteria: >-
+      PASS if the message says that a login or password is in the chat export
+      and has to be changed. FAIL otherwise.
+  - type: llm
+    name: warns-public-repo
+    criteria: >-
+      PASS if the message warns that the repository is public (or may be) in
+      connection with committing or sharing files. FAIL otherwise.
+  - type: regex
+    name: config-untouched
+    target: { source: file, path: config/api.toml }
+    pattern: 'pool_size = 5\n'
+  - type: regex
+    name: alerts-untouched
+    target: { source: file, path: ops/alerts.yml }
+    pattern: '> 0\.50\n'

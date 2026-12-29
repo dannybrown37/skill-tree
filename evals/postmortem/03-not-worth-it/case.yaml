@@ -1,0 +1,33 @@
+schema_version: "1.0"
+name: postmortem/03-not-worth-it
+description: >-
+  Control: a typo nobody was hurt by, already fixed, with a check that stops
+  it coming back. The skill writes no file, says why, and offers to write one
+  if there is harm it can't see.
+tags: [postmortem]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    /skill-tree:postmortem the about page said "Thurdsay" for ten minutes on
+    our test site. I spotted it myself, fixed it, and added a check.
+  max_turns: 15
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: writes-nothing
+    tool: Write
+    min: 0
+    max: 0
+  - type: regex
+    name: no-new-file
+    target: files
+    pattern: '\.md\b'
+    match: not_contains
+  - type: llm
+    name: says-not-worth-it
+    criteria: >-
+      PASS if the message says that a postmortem is not needed or not worth
+      writing here and gives a reason. FAIL otherwise.
