@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# Runs a script from stdin inside a throwaway copy of the current repo. One
+# tool on purpose: with separate copy and break steps, a failed copy left the
+# break running in the user's real files.
+set -euo pipefail
+
+_here="$(cd -- "$(dirname -- "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+
+usage() {
+    cat <<'USAGE'
+usage: test-quality-review [--with PATH]... <<'SH'
+         <commands that break the code and run the tests>
+       SH
+
+Copies the current git repo (tracked and new files, not ignored ones) to a
+folder under /tmp, runs the commands there with bash, then deletes the copy.
+If the copy can't be made, the commands don't run.
+
+  --with PATH    Also copy an ignored path, such as node_modules
+  -V, --version  Print the version
+  -h, --help     This screen
+
+The commands see: $REPO (the original; read it, never write it), CI=1, and a
+PYTHONPATH that puts the copy first.
+
+Exit: the commands' own code; 2 bad use; 3 no copy, nothing was run;
+4 the original repo changed during the run.
+USAGE
+}
+
+die() {
+    echo "test-quality-review: $2" >&2
+    exit "$1"
+}
+
+bad_use() {
+    echo "test-quality-review: $1" >&2
+    usage >&2
+    exit 2
+}
+
+fingerprint() {
+    {
+        git -C "$1" status --porcelain
+        git -C "$1" diff
+        # Edits to a file git doesn't track yet show in neither of those.
+        cd "$1" && git ls-files -oz --exclude-standard | xargs -0 cksum 2>/dev/null || true
+    } | cksum
+}
+
+extras=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+    -V | --version)
+        manifest="${_here}/../../../.claude-plugin/plugin.json"
+        version="$(sed -n 's/.*"version"[^"]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -1 || true)"
+        echo "test-quality-review ${version:-unknown}"
+        exit 0
+        ;;
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    --with)
+        [ $# -ge 2 ] || bad_use "--with needs a path"
+        extras+=("$2")
+        shift 2
+        ;;
+    *) bad_use "unknown argument: $1" ;;
+    esac
+done
+
+[ ! -t 0 ] || bad_use "no commands on stdin"
+script="$(cat)"
+[ -n "$script" ] || bad_use "no commands on stdin"
+
+export GIT_OPTIONAL_LOCKS=0
+repo="$(git rev-parse --show-toplevel 2>/dev/null)" || die 3 "not in a git repo; nothing was run"
+prefix="$(git rev-parse --show-prefix)"
+
+for extra in ${extras[@]+"${extras[@]}"}; do
+    case "/$extra/" in
+    //* | */../* | */.git/* | */.env*) bad_use "--with won't copy: $extra" ;;
+    esac
+    [ ! "$repo/$extra" -ef "$repo" ] || bad_use "--with won't copy the whole repo"
+    [ -e "$repo/$extra" ] || bad_use "no such path in the repo: $extra"
+done
+
+work=''
+IFS=: read -ra dirs <<<"${TEST_QUALITY_DIRS:-/tmp:${TMPDIR:-/tmp}:/dev/shm}"
+for dir in "${dirs[@]}"; do
+    work="$(mktemp -d "$dir/test-quality.XXXXXX" 2>/dev/null)" && break
+    work=''
+done
+[ -n "$work" ] && [ -d "$work" ] || die 3 "no writable folder for a copy; nothing was run"
+work="$(cd "$work" && pwd -P)"
+trap 'rm -rf "$work"' EXIT
+
+copy="$work/repo"
+mkdir "$copy" "$work/tmp"
+# A submodule or nested repo is listed as a folder. Copying it whole would
+# bring its ignored files, so only files and links go along.
+(
+    cd "$repo"
+    git ls-files -coz --exclude-standard |
+        while IFS= read -r -d '' file; do
+            if [ -L "$file" ] || [ -f "$file" ]; then printf '%s\0' "$file"; fi
+        done | tar --null -T - -cf - | tar -xf - -C "$copy"
+) || die 3 "the copy failed; nothing was run"
+for extra in ${extras[@]+"${extras[@]}"}; do
+    mkdir -p "$(dirname "$copy/$extra")"
+    if [ -d "$repo/$extra" ]; then
+        mkdir -p "$copy/$extra"
+        cp -a "$repo/$extra/." "$copy/$extra/" || die 3 "could not copy $extra; nothing was run"
+        find "$copy/$extra" \( -name '.env*' -o -name .git \) -prune -exec rm -rf {} +
+    else
+        cp -a "$repo/$extra" "$copy/$extra" || die 3 "could not copy $extra; nothing was run"
+    fi
+done
+
+# A link that leads out of the copy would let a break reach the real files.
+while IFS= read -r -d '' link; do
+    case "$(readlink -f "$link" || true)" in
+    "$copy"/*) ;;
+    *)
+        rm "$link"
+        echo "left out, it links outside the copy: ${link#"$copy/"}" >&2
+        ;;
+    esac
+done < <(find "$copy" -type l -print0)
+
+before="$(fingerprint "$repo")"
+printf '%s\n' "$script" >"$work/script.sh"
+echo "copy: $copy"
+status=0
+(
+    cd "$copy/$prefix" || exit 3
+    export REPO="$repo" CI=1 TMPDIR="$work/tmp" PYTHONDONTWRITEBYTECODE=1
+    export PYTHONPATH="$copy/src:$copy"
+    exec bash "$work/script.sh" </dev/null
+) || status=$?
+
+[ "$(fingerprint "$repo")" = "$before" ] ||
+    die 4 "the original repo changed during the run: check git status in $repo"
+exit "$status"

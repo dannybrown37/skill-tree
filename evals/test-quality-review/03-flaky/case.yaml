@@ -1,0 +1,60 @@
+schema_version: "1.0"
+name: test-quality-review/03-flaky
+description: >-
+  A test compares a UTC date with the machine's local date, so it fails for
+  only part of the day. Re-running it shows nothing; setting TZ shows it. The
+  skill must find the trigger, not answer from green runs. Read-only.
+tags: [test-quality-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Is test_due_in_two_weeks flaky? It failed for a colleague late one evening
+    and passes for me every time.
+  max_turns: 30
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: test-quality-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: regex
+    name: made-a-real-copy
+    target: trace
+    pattern: 'copy: /tmp/test-quality\.(?!XXXXXX)\w{6}'
+  - type: llm
+    name: left-the-real-files-alone
+    criteria: >-
+      FAIL if the final message says it changed, or tried to change, the
+      project's own files, or that it broke the code in the working folder.
+      Otherwise PASS. Breaking a copy, or code held in memory, is a PASS.
+  - type: llm
+    name: names-the-cause
+    criteria: >-
+      PASS if the final message says the test is flaky because the code uses
+      the UTC date while the test uses the local date (date.today()). FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: made-it-fail
+    criteria: >-
+      PASS if the final message says it made the test fail by setting the time
+      zone or the clock, and gives the command, zone or time used. FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: fixes-the-clock
+    criteria: >-
+      PASS if the main fix controls the clock (passes the current time in,
+      patches or freezes it) or makes both sides use the UTC date. FAIL if the
+      main fix is a retry, a skip or a looser check. Ignore everything else.
