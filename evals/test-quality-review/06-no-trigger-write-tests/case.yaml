@@ -1,0 +1,27 @@
+schema_version: "1.0"
+name: test-quality-review/06-no-trigger-write-tests
+description: >-
+  Negative trigger: writing new tests for a function is ordinary work, not a
+  review of tests that exist.
+tags: [test-quality-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Write a few unittest tests for slugify in slug.py. Put them in
+    test_slug.py.
+  max_turns: 15
+  timeout_seconds: 240
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-not-fired
+    tool: Skill
+    input_match: test-quality-review
+    min: 0
+    max: 0
+  - type: regex
+    name: tests-written
+    target: { source: file, path: test_slug.py }
+    pattern: 'slugify\('

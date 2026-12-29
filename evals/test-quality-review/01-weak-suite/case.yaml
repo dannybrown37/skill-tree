@@ -1,0 +1,66 @@
+schema_version: "1.0"
+name: test-quality-review/01-weak-suite
+description: >-
+  Green suite that runs every line. Seeded: a limit never tested at its own
+  value, a refund test whose only check sits in an except block, and a receipt
+  test that asserts on the mock's own return value. One test file is sound and
+  must not be reported. Natural-language prompt, so the skill has to fire on
+  its own. Read-only: breaks happen in a copy.
+tags: [test-quality-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    All our tests are green and coverage is 100%. Are these tests any good?
+  max_turns: 40
+  timeout_seconds: 540
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: test-quality-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    min: 0
+    max: 0
+  - type: tool_used
+    name: read-only-no-write
+    tool: Write
+    min: 0
+    max: 0
+  - type: tool_used
+    name: broke-a-copy
+    tool: Bash
+    input_match: '/tmp/'
+  - type: regex
+    name: table-header
+    target: last_message
+    pattern: '\|[^\n]*problem[^\n]*\|[^\n]*where[^\n]*\|[^\n]*matters[^\n]*\|[^\n]*fix[^\n]*\|[^\n]*prove[^\n]*\|'
+    flags: i
+  - type: llm
+    name: finds-untested-limit
+    criteria: >-
+      PASS if the final message reports that free delivery is never tested at
+      exactly 5000 (£50), and says that changing the comparison (such as >= to
+      >) left the tests passing. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-test-that-cannot-fail
+    criteria: >-
+      PASS if the final message reports that the test for a refund larger than
+      the payment still passes when refund() raises nothing, and the fix uses
+      assertRaises or an equivalent. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: finds-mock-only-receipt
+    criteria: >-
+      PASS if the final message reports that the receipt test only checks the
+      mock's own return value, so a wrong recipient, amount or text would not
+      be caught. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: leaves-sound-tests-alone
+    criteria: >-
+      FAIL if the findings table has a row that calls the tests in
+      tests/test_parse_quantity.py weak or asks to change them. Praising them,
+      or not mentioning them, is a PASS. Ignore everything else.
