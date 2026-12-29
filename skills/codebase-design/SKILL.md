@@ -1,6 +1,6 @@
 ---
 name: codebase-design
-description: "Shared vocabulary for designing deep modules. Invoke when designing or improving a module's interface, finding deepening opportunities, deciding where a seam goes, or making code more testable — \"is this the right seam\", \"design this interface\", \"why does this feel shallow\"."
+description: "Shared vocabulary for designing deep modules. Invoke when designing or improving a module's interface, finding deepening opportunities, deciding where a seam goes, or making code more testable — \"is this the right seam\", \"design this interface\", \"why does this feel shallow\". Not HTTP endpoints and their clients (skill-tree:api-design-review)."
 user-invocable: true
 disable-model-invocation: true
 allowed-tools: Read, Grep, Glob, Bash
