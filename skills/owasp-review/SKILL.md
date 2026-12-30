@@ -31,9 +31,8 @@ instead: same steps, differences marked **API** below, crosswalk in
 | `skill-tree:threat-model` | Risky flows and trust decisions in a design or plan | Data-flow diagram + STRIDE/LINDDUN; no line-level findings |
 | `skill-tree:adversarial-review` | Proof that a specific finding breaks | Constructs and runs a failing input; manual, expensive |
 
-Run this for breadth; hand the highs that need proof to adversarial-review (Claude only, and
-the user triggers it). `/security-review` is a Claude slash command; on other hosts skip it. For a
-CVSS score on a finding, use `skill-tree:cvss-score`.
+Run this for breadth; hand highs that need proof to adversarial-review (Claude only, user-triggered)
+and findings that need a CVSS score to `skill-tree:cvss-score`. Skip `/security-review` off Claude.
 
 ## 1. Pick the scope
 
