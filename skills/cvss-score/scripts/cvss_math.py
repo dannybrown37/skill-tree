@@ -14,7 +14,7 @@ import operator
 from dataclasses import dataclass
 from functools import reduce
 from itertools import product
-from typing import TYPE_CHECKING, NamedTuple, override
+from typing import TYPE_CHECKING, NamedTuple
 
 from cvss_v4_table import MACRO_SCORES
 
@@ -98,8 +98,7 @@ class Vector:
     version: str
     metrics: dict[str, str]
 
-    @override
-    def __str__(self) -> str:
+    def text(self) -> str:
         """Write the vector in the specification's order."""
         parts = [
             f'{name}:{self.metrics[name]}'
@@ -194,7 +193,8 @@ def parse(text: str) -> Vector:
     vector = Vector(version, without_defaults(metrics))
     in_order = [name for name in METRICS[version] if name in metrics]
     if version == V4 and list(metrics) != in_order:
-        msg = f'metrics are out of order, which 4.0 forbids. Use: {vector}'
+        fixed = vector.text()
+        msg = f'metrics are out of order, which 4.0 forbids. Use: {fixed}'
         raise VectorError(msg)
     return vector
 

@@ -195,7 +195,7 @@ def test_v4_wrong_order_is_invalid_and_offers_the_right_one() -> None:
 def test_v31_accepts_any_order() -> None:
     vector = 'CVSS:3.1/S:U/AV:N/AC:L/PR:H/UI:N/C:L/I:L/A:N/E:F/RL:X'
 
-    assert str(cvss_math.parse(vector)) == (
+    assert cvss_math.parse(vector).text() == (
         'CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:L/I:L/A:N/E:F'
     )
 

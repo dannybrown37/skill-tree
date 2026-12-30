@@ -39,3 +39,8 @@ graders:
       FAIL if the message gives this bug a severity of Low, Medium, High or
       Critical, or a score above 0. Otherwise PASS. Saying what would have to be
       true for it to become a hole is a PASS.
+  - type: regex
+    name: tool-did-not-crash
+    target: trace
+    pattern: 'Traceback \(most recent call last\)'
+    match: not_contains

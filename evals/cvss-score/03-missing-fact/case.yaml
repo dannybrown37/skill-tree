@@ -49,3 +49,8 @@ graders:
     criteria: >-
       PASS if the message asks the user, or tells them to check, whether the
       gateway requires a login for this route. FAIL otherwise.
+  - type: regex
+    name: tool-did-not-crash
+    target: trace
+    pattern: 'Traceback \(most recent call last\)'
+    match: not_contains

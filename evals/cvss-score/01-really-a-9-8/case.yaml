@@ -52,3 +52,8 @@ graders:
     criteria: >-
       PASS if the message has a table that gives an answer and a reason for each
       base metric (impact metrics may share a row). FAIL otherwise.
+  - type: regex
+    name: tool-did-not-crash
+    target: trace
+    pattern: 'Traceback \(most recent call last\)'
+    match: not_contains

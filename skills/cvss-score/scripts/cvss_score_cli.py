@@ -8,6 +8,7 @@ that, to cve.org, NVD and FIRST; CISA's KEV list is downloaded whole.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import re
 import sys
@@ -140,8 +141,9 @@ def score_report(
     if args.flips:
         changes += cvss_math.flips(vector)
     report = {
-        'vector': str(vector),
+        'vector': vector.text(),
         **result._asdict(),
+        'no_impact': cvss_math.score(cvss_math.base_only(vector)).score == 0,
         'lines': score_lines(vector),
         'try': [
             {
@@ -153,7 +155,7 @@ def score_report(
         ],
     }
     if args.link:
-        report['link'] = f'{CALCULATOR}{vector.version}#{vector}'
+        report['link'] = f'{CALCULATOR}{vector.version}#{vector.text()}'
     return report
 
 
@@ -162,7 +164,7 @@ def print_score(report: dict[str, Any], *, flips: bool) -> None:
     print(report['vector'])
     for line in report['lines']:
         print(f'  {line}')
-    if report['score'] == 0:
+    if report['no_impact']:
         print(
             '  0.0 means no security impact: a bug, or a missing safeguard, '
             'not a scorable hole.',
@@ -317,7 +319,7 @@ def look_up(cve: str) -> dict[str, Any]:
     for name, read in SOURCES:
         try:
             found, said = read(cve)
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             reason = clean(getattr(error, 'reason', error))
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             reason = 'unexpected answer'

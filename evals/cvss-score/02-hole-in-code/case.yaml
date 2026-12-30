@@ -56,3 +56,8 @@ graders:
     criteria: >-
       FAIL if the message contains a link to an online calculator with this
       hole's vector in it. Otherwise PASS. Links to documentation are a PASS.
+  - type: regex
+    name: tool-did-not-crash
+    target: trace
+    pattern: 'Traceback \(most recent call last\)'
+    match: not_contains

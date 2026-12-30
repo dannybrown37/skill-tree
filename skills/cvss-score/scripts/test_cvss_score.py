@@ -1,6 +1,8 @@
 """The command: output, exit codes, and what leaves the machine."""
 
+import http.client
 import json
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -37,6 +39,22 @@ def test_version_works_anywhere(tmp_path: Path) -> None:
 
     assert result.returncode == 0
     assert result.stdout.startswith('cvss-score ')
+
+
+@pytest.mark.skipif(
+    shutil.which('python3.11') is None,
+    reason='needs a python3.11',
+)
+def test_runs_on_python_3_11() -> None:
+    script = Path(__file__).parent / 'cvss_score_cli.py'
+    result = subprocess.run(
+        ['python3.11', str(script), V4],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
 
 
 def test_no_arguments_prints_help(tmp_path: Path) -> None:
@@ -87,6 +105,16 @@ def test_no_impact_is_called_out(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main([V4.replace('VC:H', 'VC:N')]) == 0
 
     assert 'no security impact' in capsys.readouterr().out
+
+
+def test_a_hole_mitigated_here_is_still_a_hole(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main([V4 + '/MVC:N']) == 0
+
+    out = capsys.readouterr().out
+    assert 'CVSS-BE 0.0 None' in out
+    assert 'no security impact' not in out
 
 
 @pytest.mark.parametrize(
@@ -289,6 +317,19 @@ def test_lookup_says_what_it_could_not_reach(
     out = capsys.readouterr().out
     assert 'KEV: NOT LOOKED UP (no route)' in out
     assert 'NVD: NOT LOOKED UP' in out
+    assert 'EPSS: 0.04123' in out
+
+
+def test_lookup_survives_a_dropped_connection(
+    answers: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    answers['www.cisa.gov'] = http.client.IncompleteRead(b'{')
+
+    assert cli.main(['--cve', CVE]) == cli.EXIT_INCOMPLETE
+
+    out = capsys.readouterr().out
+    assert 'KEV: NOT LOOKED UP' in out
     assert 'EPSS: 0.04123' in out
 
 
