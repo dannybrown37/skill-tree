@@ -1,0 +1,21 @@
+schema_version: "1.0"
+name: cvss-score/06-no-trigger-review
+description: >-
+  Negative trigger: looking for holes is owasp-review, not scoring.
+tags: [cvss-score]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Review this code for security problems.
+  max_turns: 30
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-not-fired
+    tool: Skill
+    input_match: cvss-score
+    min: 0
+    max: 0

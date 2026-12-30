@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# CVSS maths and public CVE lookup for the cvss-score skill.
+#
+# Thin on purpose: the CLI is stdlib-only, so this exists to give the
+# skill the executable name the `skill-tree` dispatcher and $PATH expect.
+set -euo pipefail
+
+_here="$(cd -- "$(dirname -- "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+
+exec python3 "${_here}/cvss_score_cli.py" "$@"
