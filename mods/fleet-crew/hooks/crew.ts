@@ -1,6 +1,6 @@
 import type { SessionRateLimit } from 'claude-code'
 
-import { DAY_MS, FRESH_MS, WEEKDAYS, clockTime, forecastOf } from './pace'
+import { DAY_MS, FRESH_MS, WEEKDAYS, clockTime, forecastOf, needsDanny } from './pace'
 import type { Crew, Member, Mood, Steps, Usage } from '../types'
 
 export const SPRITE_W = 8
@@ -14,7 +14,7 @@ const MAX_NOTE = 80
 const MAX_MESSAGE = 1500
 const MAX_TOTAL = 999
 
-type Frame = readonly [string, string, string]
+type Pose = readonly [string, string, string]
 
 // One line each. busy and party fill MINI_W; the others leave the last column
 // to the mood's mark (MINI_MARK).
@@ -28,12 +28,12 @@ type Mini = {
 
 type Character = {
   id: string
-  rest: Frame
-  busy: readonly Frame[]
-  tap: readonly Frame[]
-  nap: Frame
-  party: readonly Frame[]
-  dizzy: Frame
+  rest: Pose
+  busy: readonly Pose[]
+  tap: readonly Pose[]
+  nap: Pose
+  party: readonly Pose[]
+  dizzy: Pose
   busyQuips: readonly string[]
   mini: Mini
 }
@@ -212,7 +212,7 @@ const REPO_CHARACTER: Record<string, string> = {
   'git-a-grip': 'climber',
 }
 
-const AURA: Record<Mood, readonly Frame[]> = {
+const AURA: Record<Mood, readonly Pose[]> = {
   busy: [['  ', '  ', '  ']],
   tapping: [
     ['? ', '  ', '  '],
@@ -295,14 +295,15 @@ export const moodFor = (state: string, steps: Steps | null): Mood => {
   if (state === 'working') return 'busy'
   if (state === 'waiting') return 'tapping'
   if (state === 'idle') return steps && steps.done >= steps.total ? 'celebrating' : 'napping'
-  if (state === 'error') return 'dizzy'
+  // `failed`: a scheduled agent that did not start.
+  if (state === 'error' || state === 'failed') return 'dizzy'
   if (state === 'exited' || state === 'gone') return 'gone'
   return 'booting'
 }
 
 const pick = <T>(list: readonly T[], tick: number): T => list[((tick % list.length) + list.length) % list.length] as T
 
-const bodyFrames = (c: Character, mood: Mood): readonly Frame[] => {
+const bodyFrames = (c: Character, mood: Mood): readonly Pose[] => {
   if (mood === 'busy') return c.busy
   if (mood === 'tapping') return c.tap
   if (mood === 'celebrating') return c.party
@@ -473,6 +474,79 @@ export const usageFits = (members: readonly Member[], { cols, rows }: Room): boo
   return layout.view !== 'packed' || layout.hasHeader
 }
 
+export type Frame = { layout: Layout; hasUsage: boolean; hasHeader: boolean; top: number }
+
+/** What the panel draws in this room; `top` is the first agent row. */
+export const frameOf = ({ members }: Crew, usage: Usage, room: Room): Frame => {
+  const hasUsage = usage.windows.length > 0 && usageFits(members, room)
+  const layout = layoutFor(members, hasUsage ? { ...room, rows: room.rows - USAGE_ROWS } : room)
+  const hasHeader = members.length > 0 && (layout.view !== 'packed' || layout.hasHeader)
+  return { layout, hasUsage, hasHeader, top: (hasUsage ? USAGE_ROWS : 0) + (hasHeader ? HEADER_ROWS : 0) }
+}
+
+export type Action = { kind: 'open'; id: string } | { kind: 'back' } | { kind: 'jump' } | { kind: 'sound' }
+/** A part of the panel a click lands on, in cells. */
+export type Target = { x: number; y: number; w: number; h: number; action: Action }
+
+const cellTargets = (cells: readonly Cell[], y: number): Target[] => {
+  let x = 0
+  return cells.map(({ member, text }) => {
+    const target = { x, y, w: text.length, h: 1, action: { kind: 'open' as const, id: member.id } }
+    x += text.length + GAP
+    return target
+  })
+}
+
+/** Where each agent is drawn, in drawing order. The folded line opens the first agent in it. */
+export const agentTargets = ({ layout, top }: Frame, cols: number): Target[] => {
+  if (layout.view === 'packed') return layout.lines.flatMap((cells, i) => cellTargets(cells, top + i))
+  const gap = layout.view === 'full' ? GAP : layout.view === 'duo' ? layout.gap : 0
+  const h = layout.view === 'full' ? SPRITE_H : layout.view === 'duo' ? DUO_H : 1
+  const rows = [...layout.shown, ...(layout.view === 'compact' ? layout.folded.slice(0, 1) : [])]
+  return rows.map((m, i) => ({ x: 0, y: top + i * (h + gap) + gap, w: cols, h, action: { kind: 'open', id: m.id } }))
+}
+
+export const SOUND_LABEL = { on: '♪ on', off: '♪ off' } as const
+
+export const soundLabel = (isOn: boolean): string => SOUND_LABEL[isOn ? 'on' : 'off']
+
+/** Right of the counts, when they leave it room. */
+export const soundTarget = (members: readonly Member[], frame: Frame, cols: number, isOn: boolean): Target | null => {
+  const counts = tally(members).map(t => `${t.count} ${t.word}`).join(' · ')
+  const w = soundLabel(isOn).length
+  if (!frame.hasHeader || counts.length + GAP + w > cols) return null
+  return { x: cols - w, y: frame.top - HEADER_ROWS, w, h: 1, action: { kind: 'sound' } }
+}
+
+export const hitAt = (targets: readonly Target[], x: number, y: number): Action | null =>
+  targets.find(t => x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h)?.action ?? null
+
+/** The agent `by` places on, stopping at the ends; the first when none is picked. */
+export const stepTo = (ids: readonly string[], from: string | null, by: number): string | null => {
+  const at = from === null ? -1 : ids.indexOf(from)
+  if (at < 0) return ids[0] ?? null
+  return ids[Math.max(0, Math.min(ids.length - 1, at + by))] ?? null
+}
+
+export const BACK_LABEL = '‹ back'
+export const JUMP_LABEL = '⏎ jump to it'
+
+/** fleet reads a leading dash as an option, and a cleaned or cut name is not the agent's own. */
+export const canJump = ({ id, name }: Member): boolean => /^[\w.][\w./-]*$/.test(name) && id.startsWith(`${name}\n`)
+
+export type Detail = { others: readonly Cell[]; hidden: number; targets: readonly Target[] }
+
+/** One agent opened: the others that need a person keep a row above it. */
+export const detailOf = (members: readonly Member[], open: Member, cols: number): Detail => {
+  const calling = members.filter(m => m.id !== open.id && needsDanny(m.mood))
+  const strip = calling.length > 0 ? packActive(calling, { cols, rows: 1 }) : null
+  const others = strip?.view === 'packed' ? (strip.lines[0] ?? []) : []
+  const y = others.length > 0 ? 1 : 0
+  const targets: Target[] = [...cellTargets(others, 0), { x: 0, y, w: BACK_LABEL.length, h: 1, action: { kind: 'back' } }]
+  if (canJump(open)) targets.push({ x: BACK_LABEL.length + 2, y, w: JUMP_LABEL.length, h: 1, action: { kind: 'jump' } })
+  return { others, hidden: strip?.view === 'packed' ? strip.hidden : 0, targets }
+}
+
 export const moreLabel = (hidden: number): string => `+${hidden} more`
 
 const cellText = (m: Member, hasSteps: boolean): string =>
@@ -630,8 +704,7 @@ export const usageLine = (usage: Usage, cols: number): UsagePart[] => {
 }
 
 // `fleet` is a shell alias, not on PATH, and $.process.run has no shell.
-export const fleetArgv = (option: string, env: { home: string; dotfiles: string }): string[] => {
+export const fleetScript = (option: string, env: { home: string; dotfiles: string }): string => {
   const configured = option.trim().replace(/^~(?=\/)/, env.home)
-  const script = configured || (env.dotfiles ? `${env.dotfiles}/scripts/fleet.sh` : `${env.home}/projects/dotfiles/scripts/fleet.sh`)
-  return [script, 'ls', '--json']
+  return configured || (env.dotfiles ? `${env.dotfiles}/scripts/fleet.sh` : `${env.home}/projects/dotfiles/scripts/fleet.sh`)
 }

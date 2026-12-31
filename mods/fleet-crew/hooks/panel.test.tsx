@@ -32,11 +32,12 @@ const ROWS = [
   },
 ]
 
-type World = { madeAt?: number;  placement?: string | undefined; runs: string[][]; checks: string[][]; report: string; out: { stdout: string; exitCode: number; stderr: string }; panes: string[]; slowPanes?: boolean }
+type World = { env?: Record<string, string>; sounds?: number; jumps?: string[][]; jumpFails?: string; madeAt?: number;  placement?: string | undefined; runs: string[][]; checks: string[][]; report: string; out: { stdout: string; exitCode: number; stderr: string }; panes: string[]; slowPanes?: boolean }
 
 async function boot($: Engine, on: On, world: World) {
   const clock = mock.clock(on, { now: 0 })
-  mock.env(on, { HOME: '/h', DOTFILES_DIR: '/d' })
+  mock.env(on, { HOME: '/h', DOTFILES_DIR: '/d', WSL_DISTRO_NAME: 'Debian', TMUX: '/tmp/tmux,1,0', ...world.env })
+  mock.store(on)
   on('command.register', () => ({ value: { command: 'crew' } }))
   on('ui.panes', async () => {
     const shown = world.panes.map(id => ({ id }))
@@ -60,6 +61,14 @@ async function boot($: Engine, on: On, world: World) {
       world.checks.push([...e.argv])
       return { value: { stdout: world.report, stderr: '', exitCode: 0, isStdoutTruncated: false, isStderrTruncated: false } }
     }
+    if (e.argv[0] === 'powershell.exe') {
+      world.sounds = (world.sounds ?? 0) + 1
+      return { value: { stdout: '', stderr: '', exitCode: 0, isStdoutTruncated: false, isStderrTruncated: false } }
+    }
+    if (e.argv[1] === 'attach') {
+      world.jumps = [...(world.jumps ?? []), [...e.argv]]
+      return { value: { stdout: '', stderr: world.jumpFails ?? '', exitCode: world.jumpFails ? 1 : 0, isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     world.runs.push([...e.argv])
     return { value: { ...world.out, isStdoutTruncated: false, isStderrTruncated: false } }
   })
@@ -77,7 +86,7 @@ const fresh = (): World => ({ runs: [], checks: [], report: '', out: { stdout: J
 test('/crew opens the panel after one fleet poll, and closes it again', async ($, on) => {
   const world = fresh()
   await boot($, on, world)
-  expect(await $.command.run({ command: 'crew', args: '' } as never)).toMatchObject({ text: 'All hands on deck.' })
+  expect(await $.command.run({ command: 'crew', args: '' } as never)).toMatchObject({ text: 'All hands on deck. Click an agent to open it.' })
   expect(world.panes).toEqual(['fleet-crew'])
   expect(world.runs).toEqual([['/d/scripts/fleet.sh', 'ls', '--json']])
   expect(await $.command.run({ command: 'crew', args: '' } as never)).toMatchObject({ text: 'Crew dismissed.' })
@@ -454,3 +463,155 @@ test('a check with no figures keeps the last reading and waits ten minutes', asy
   expect(world.checks).toHaveLength(2)
   await ui.unmount()
 })
+
+const fleetSays = (world: World, rows: unknown[]) => {
+  world.out = { ...world.out, stdout: JSON.stringify(rows) }
+}
+const crewCommand = ($: Engine, args = '') => $.command.run({ command: 'crew', args } as never)
+
+test('one sound when an agent starts to need a person, none on opening or while it waits', async ($, on) => {
+  const world: World = { ...fresh(), sounds: 0 }
+  const clock = await boot($, on, world)
+  await crewCommand($)
+  await clock.advance(9000)
+  expect(world.sounds).toBe(0)
+  fleetSays(world, ROWS.map(r => ({ ...r, state: 'waiting' })))
+  await clock.advance(9000)
+  expect(world.sounds).toBe(1)
+  fleetSays(world, [{ ...ROWS[0], state: 'error' }, ROWS[1]])
+  await clock.advance(9000)
+  expect(world.sounds).toBe(2)
+})
+
+test('what changed while the panel was closed makes no sound when it opens', async ($, on) => {
+  const world: World = { ...fresh(), sounds: 0 }
+  const clock = await boot($, on, world)
+  await crewCommand($)
+  await crewCommand($)
+  fleetSays(world, ROWS.map(r => ({ ...r, state: 'waiting' })))
+  await crewCommand($)
+  await clock.advance(9000)
+  expect(world.sounds).toBe(0)
+})
+
+test('/crew sound turns it off and keeps that; on plays it once', async ($, on) => {
+  const world: World = { ...fresh(), sounds: 0 }
+  const clock = await boot($, on, world)
+  await crewCommand($)
+  expect(await crewCommand($, 'sound')).toMatchObject({ text: 'Sound off.' })
+  await $.session.start({ source: 'clear', cwd: '/', surface: 'terminal', isInteractive: true } as never)
+  await clock.advance(3000)
+  fleetSays(world, ROWS.map(r => ({ ...r, state: 'waiting' })))
+  await clock.advance(3000)
+  expect(world.sounds).toBe(0)
+  expect(world.panes).toEqual(['fleet-crew'])
+  await crewCommand($, 'sound on')
+  await clock.advance(1)
+  expect(world.sounds).toBe(1)
+})
+
+test('off WSL it asks for a notification instead', async ($, on) => {
+  const world: World = { ...fresh(), sounds: 0, env: { WSL_DISTRO_NAME: '' } }
+  const sent: string[] = []
+  on('ui.notify', (_$, e) => {
+    sent.push(e.text)
+    return { value: { isSent: true, channel: 'terminal_bell' } } as never
+  })
+  const clock = await boot($, on, world)
+  await crewCommand($)
+  await clock.advance(3000)
+  fleetSays(world, ROWS.map(r => ({ ...r, state: 'waiting' })))
+  await clock.advance(3000)
+  expect(sent).toHaveLength(1)
+  expect(world.sounds).toBe(0)
+})
+
+test('the switch in the panel turns the sound off by click or key', async ($, on) => {
+  const world: World = { ...fresh(), sounds: 0 }
+  await boot($, on, world)
+  await crewCommand($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const label = async () => (await ui.find({ type: 'Text', text: /^♪/, in: 'stage' }))?.text
+  expect(await label()).toBe('♪ on')
+  await ui.pointer({ type: 'down', x: 58, y: 0, button: 'left' })
+  expect(await label()).toBe('♪ off')
+  await ui.key({ key: 's' })
+  expect(await label()).toBe('♪ on')
+  await ui.unmount()
+})
+
+test('a click opens an agent, enter jumps to it by name alone, back returns', async ($, on) => {
+  const world = fresh()
+  await boot($, on, world)
+  await crewCommand($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const scope = { in: 'stage' }
+  await ui.pointer({ type: 'down', x: 12, y: 7, button: 'left' })
+  expect(await ui.find({ type: 'Text', text: 'Make the bike ride endless', ...scope })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /the-letter-station-worktrees/, ...scope })).toBeDefined()
+  // The other one still needs a person, so it stays in sight.
+  expect(await ui.find({ type: 'Text', text: /https-serve/, ...scope })).toBeDefined()
+  await ui.key({ key: 'return' })
+  expect(world.jumps).toEqual([['/d/scripts/fleet.sh', 'attach', 'bike-endless']])
+  await ui.key({ key: 'left' })
+  expect(await ui.find({ type: 'Text', text: /the-letter-station-worktrees/, ...scope })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('arrows pick, enter opens, and an agent that leaves closes by itself', async ($, on) => {
+  const world = fresh()
+  const clock = await boot($, on, world)
+  await crewCommand($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const isOpened = async () => (await ui.find({ type: 'Text', text: /‹ back/, in: 'stage' })) !== undefined
+  await ui.key({ key: 'return' })
+  expect(await isOpened()).toBe(false)
+  await ui.key({ key: 'down' })
+  await ui.key({ key: 'down' })
+  await ui.key({ key: 'return' })
+  expect(await isOpened()).toBe(true)
+  fleetSays(world, [ROWS[1]])
+  await clock.advance(3000)
+  expect(await isOpened()).toBe(false)
+  await ui.unmount()
+})
+
+const refused: [string, unknown][] = [
+  ['an agent not in the crew', { jump: 'nobody' }],
+  ['not an id', { jump: { name: 'bike-endless' } }],
+  ['a name that reads as an option', { jump: `--help\n${ROWS[0]?.cwd}` }],
+  ['no object', 'jump'],
+]
+for (const [name, data] of refused) {
+  test(`a jump is refused: ${name}`, async ($, on) => {
+    const world = fresh()
+    fleetSays(world, [...ROWS, { ...ROWS[0], name: '--help' }])
+    await boot($, on, world)
+    await crewCommand($)
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    await ui.post(data as never)
+    expect(world.jumps).toBeUndefined()
+    await ui.unmount()
+  })
+}
+
+const toasts: [string, Partial<World>, RegExp][] = [
+  ['outside tmux it says what to run', { env: { TMUX: '' } }, /run: fleet attach bike-endless/],
+  ['a jump that fails says why', { jumpFails: 'fleet: error: the agent is no longer running' }, /no longer running/],
+]
+for (const [name, over, text] of toasts) {
+  test(name, async ($, on) => {
+    const said: unknown[] = []
+    on('ui.toast', (_$, e) => {
+      said.push(e.text)
+      return { value: undefined } as never
+    })
+    const world: World = { ...fresh(), ...over }
+    await boot($, on, world)
+    await crewCommand($)
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    await ui.post({ jump: `bike-endless\n${ROWS[0]?.cwd}` })
+    expect(String(said[0])).toMatch(text)
+    await ui.unmount()
+  })
+}

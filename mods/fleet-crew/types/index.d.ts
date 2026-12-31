@@ -41,6 +41,7 @@ declare module 'claude-code' {
       usage: Shaped<Usage>
       usageReadAt: Shaped<number | null>
       usageCheck: Shaped<UsageCheck | null>
+      sound: Shaped<boolean>
     }
   }
 }

@@ -9,9 +9,14 @@ import {
   characterFor,
   colorFor,
   compactColumns,
-  fleetArgv,
+  agentTargets,
+  canJump,
+  detailOf,
+  fleetScript,
   foldedLine,
   frameFor,
+  frameOf,
+  hitAt,
   layoutFor,
   miniFrameFor,
   moreLabel,
@@ -21,6 +26,8 @@ import {
   quipFor,
   repoFromCwd,
   stepBar,
+  stepTo,
+  soundTarget,
   tally,
   usageFits,
   usageLine,
@@ -78,6 +85,7 @@ describe('moodFor', () => {
     ['idle', { done: 5, total: 5, note: '' }, 'celebrating'],
     ['working', { done: 5, total: 5, note: '' }, 'busy'],
     ['error', null, 'dizzy'],
+    ['failed', null, 'dizzy'],
     ['exited', null, 'gone'],
     ['gone', null, 'gone'],
     ['unknown', null, 'booting'],
@@ -305,7 +313,7 @@ describe('quips', () => {
   })
 })
 
-describe('fleetArgv', () => {
+describe('fleetScript', () => {
   const cases: [string, { home: string; dotfiles: string }, string][] = [
     ['', { home: '/h', dotfiles: '/d' }, '/d/scripts/fleet.sh'],
     ['', { home: '/h', dotfiles: '' }, '/h/projects/dotfiles/scripts/fleet.sh'],
@@ -314,7 +322,7 @@ describe('fleetArgv', () => {
   ]
   for (const [option, env, script] of cases) {
     test(`${JSON.stringify(option)} -> ${script}`, () => {
-      expect(fleetArgv(option, env)).toEqual([script, 'ls', '--json'])
+      expect(fleetScript(option, env)).toBe(script)
     })
   }
 })
@@ -675,4 +683,82 @@ describe('parseUsageReport', () => {
       expect(parseUsageReport(report, now)).toEqual(limits as never)
     })
   }
+})
+
+describe('clicks', () => {
+  const none: Usage = { windows: [], asOf: '', forecast: null }
+  const some: Usage = { ...none, windows: [{ label: '5h', percent: 1, reset: '' }] }
+  const crew = (moods: Partial<Record<Mood, number>>) => ({ members: crewOf(moods), error: '' })
+  const at = (moods: Partial<Record<Mood, number>>, usage: Usage, rows: number, x: number, y: number) =>
+    hitAt(agentTargets(frameOf(crew(moods), usage, { cols: 40, rows }), 40), x, y)
+  const open = (id: string) => ({ kind: 'open', id })
+  const cases: [string, ReturnType<typeof at>, ReturnType<typeof open> | null][] = [
+    ['full: the first agent', at({ busy: 2 }, none, 30, 5, 2), open('busy-0')],
+    ['full: its last row', at({ busy: 2 }, none, 30, 5, 4), open('busy-0')],
+    ['full: the gap', at({ busy: 2 }, none, 30, 5, 5), null],
+    ['full: the second', at({ busy: 2 }, none, 30, 5, 6), open('busy-1')],
+    ['full: the usage row moves them down', at({ busy: 2 }, some, 30, 5, 2), null],
+    ['two rows each', at({ busy: 3 }, none, 7, 0, 4), open('busy-1')],
+    ['a row each', at({ busy: 3 }, none, 4, 0, 2), open('busy-1')],
+    ['the folded line opens its first', at({ busy: 2, celebrating: 4 }, none, 4, 0, 3), open('celebrating-0')],
+    ['packed: by column', at({ busy: 9 }, none, 4, 10, 1), open('busy-1')],
+    ['packed: between two', at({ busy: 9 }, none, 4, 8, 1), null],
+    ['the header', at({ busy: 2 }, none, 30, 0, 0), null],
+  ]
+  for (const [name, got, want] of cases) test(name, () => expect(got).toEqual(want as never))
+
+  test('the sound switch sits right of the counts, or not at all', () => {
+    const { members, error } = crew({ busy: 2 })
+    const frame = frameOf({ members, error }, some, { cols: 40, rows: 30 })
+    expect(soundTarget(members, frame, 40, true)).toEqual({ x: 36, y: 1, w: 4, h: 1, action: { kind: 'sound' } })
+    expect(soundTarget(members, frame, 12, true)).toBeNull()
+  })
+})
+
+describe('stepTo', () => {
+  const ids = ['a', 'b', 'c']
+  const cases: [string | null, number, string | null][] = [
+    [null, 1, 'a'],
+    [null, -1, 'a'],
+    ['a', 1, 'b'],
+    ['c', 1, 'c'],
+    ['a', -1, 'a'],
+    ['left the crew', 1, 'a'],
+  ]
+  for (const [from, by, want] of cases) test(`${from} ${by} -> ${want}`, () => expect(stepTo(ids, from, by)).toBe(want))
+  test('nobody aboard', () => expect(stepTo([], null, 1)).toBeNull())
+})
+
+describe('canJump', () => {
+  const cases: [string, string, boolean][] = [
+    ['map-tiles', 'map-tiles', true],
+    ['v1.2_x', 'v1.2_x', true],
+    ['--help', '--help', false],
+    ['a;rm', 'a;rm', false],
+    ['two words', 'two words', false],
+    ['cut…', 'cut-long-name', false],
+    ['cut', 'cut-long-name', false],
+    ['', '', false],
+  ]
+  for (const [name, raw, want] of cases) {
+    test(`${raw || '(none)'} shown as ${name || '(none)'}`, () => expect(canJump({ ...member(name, 'busy'), id: `${raw}\n/p` })).toBe(want))
+  }
+})
+
+describe('detailOf', () => {
+  test('every other agent that needs a person is drawn or counted, at any width', () => {
+    const crew = crewOf({ tapping: 3, dizzy: 2, busy: 4 })
+    for (let cols = 10; cols <= 120; cols += 5) {
+      const { others, hidden } = detailOf(crew, crew[0] as Member, cols)
+      expect(others.length + hidden).toBe(4)
+      expect(others.map(c => c.text).join(' ').length + (hidden ? moreLabel(hidden).length + 1 : 0)).toBeLessThanOrEqual(cols)
+    }
+  })
+
+  test('nobody else calls: no strip, and the buttons come first', () => {
+    const crew = crewOf({ tapping: 1, busy: 4 })
+    const { others, targets } = detailOf(crew, crew[0] as Member, 60)
+    expect(others).toEqual([])
+    expect(hitAt(targets, 2, 0)).toEqual({ kind: 'back' })
+  })
 })

@@ -15,7 +15,7 @@ export const clockTime = (ms: number): string => {
 }
 
 /** What the panel has seen of one agent. `isExact`: `startAt` is a real start, not when the panel first saw it. */
-export type Track = { startAt: number; isExact: boolean; done: number | null; stepAt: number | null }
+export type Track = { startAt: number; isExact: boolean; done: number | null; stepAt: number | null; mood: Mood }
 
 export const span = (ms: number): string => {
   const minutes = Math.floor(ms / MINUTE_MS)
@@ -38,11 +38,17 @@ export const worktreeOf = (cwd: string): string | null => /^.*?\/[^/]+-worktrees
 
 /** `isWatching`: the last look was a moment ago, so a change since then happened now. */
 export const trackNext = (prev: Track | undefined, member: Member, now: number, madeAt: number | null, isWatching: boolean): Track => {
-  const start = prev ? { startAt: prev.startAt, isExact: prev.isExact } : { startAt: madeAt ?? now, isExact: madeAt !== null }
+  const start = prev ? { startAt: prev.startAt, isExact: prev.isExact, mood: member.mood } : { startAt: madeAt ?? now, isExact: madeAt !== null, mood: member.mood }
   const done = member.steps?.done ?? null
   if (!prev || done === prev.done) return { ...start, done, stepAt: prev?.stepAt ?? null }
   return { ...start, done, stepAt: isWatching && done !== null && done > (prev.done ?? 0) ? now : null }
 }
+
+export const needsDanny = (mood: Mood): boolean => mood === 'tapping' || mood === 'dizzy'
+
+/** Whether any agent has just come to need a person; one that stays that way is no news. */
+export const hasNewCall = (before: ReadonlyMap<string, Track>, members: readonly Member[]): boolean =>
+  members.some(m => needsDanny(m.mood) && before.get(m.id)?.mood !== m.mood)
 
 const AT_WORK: readonly Mood[] = ['busy', 'tapping', 'dizzy']
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { DAY_MS, HOUR_MS, MINUTE_MS, elapsedText, forecastOf, leftText, roughSpan, span, trackNext, withTimes, worktreeOf } from './pace'
+import { DAY_MS, HOUR_MS, MINUTE_MS, elapsedText, forecastOf, hasNewCall, leftText, roughSpan, span, trackNext, withTimes, worktreeOf } from './pace'
 import type { Track } from './pace'
 import type { Member, Mood } from '../types'
 
@@ -54,7 +54,7 @@ describe('worktreeOf', () => {
 })
 
 describe('trackNext', () => {
-  const at = (over: Partial<Track> = {}): Track => ({ startAt: 100, isExact: true, done: 2, stepAt: null, ...over })
+  const at = (over: Partial<Track> = {}): Track => ({ startAt: 100, isExact: true, done: 2, stepAt: null, mood: 'busy', ...over })
   const cases: [string, Track | undefined, number | null, number | null, boolean, Track][] = [
     ['a worktree gives a real start', undefined, 2, 100, true, at()],
     ['without one it is first seen now', undefined, 2, null, true, at({ startAt: 900, isExact: false })],
@@ -69,8 +69,22 @@ describe('trackNext', () => {
   }
 })
 
+describe('hasNewCall', () => {
+  const seen = (mood: Mood): Map<string, Track> => new Map([['a', { startAt: 0, isExact: true, done: null, stepAt: null, mood }]])
+  const cases: [string, Map<string, Track>, Mood, boolean][] = [
+    ['working, now waiting', seen('busy'), 'tapping', true],
+    ['working, now an error', seen('busy'), 'dizzy', true],
+    ['waiting, now an error', seen('tapping'), 'dizzy', true],
+    ['still waiting', seen('tapping'), 'tapping', false],
+    ['answered', seen('tapping'), 'busy', false],
+    ['finished', seen('busy'), 'celebrating', false],
+    ['new, and waiting at once', new Map(), 'tapping', true],
+  ]
+  for (const [name, before, mood, isNew] of cases) test(name, () => expect(hasNewCall(before, [working(null, 6, mood)])).toBe(isNew))
+})
+
 describe('elapsedText', () => {
-  const track: Track = { startAt: 0, isExact: true, done: null, stepAt: null }
+  const track: Track = { startAt: 0, isExact: true, done: null, stepAt: null, mood: 'busy' }
   const cases: [string, Track, Mood, number, string][] = [
     ['from a real start', track, 'busy', 12 * M, '12m'],
     ['first seen: at least this long', { ...track, isExact: false }, 'busy', 12 * M, '12m+'],
@@ -83,7 +97,7 @@ describe('elapsedText', () => {
 })
 
 describe('leftText', () => {
-  const track: Track = { startAt: 0, isExact: true, done: 3, stepAt: 30 * M }
+  const track: Track = { startAt: 0, isExact: true, done: 3, stepAt: 30 * M, mood: 'busy' }
   const cases: [string, Track, Member, number, string][] = [
     ['three steps in 30 minutes, three to go', track, working(3), 30 * M, '≈ 30m left'],
     ['the step in hand counts down', track, working(3), 36 * M, '≈ 25m left'],
@@ -108,7 +122,7 @@ describe('withTimes', () => {
     ['no worktree', new Date(2026, 11, 22, 14, 5).getTime(), false, 'first seen 2:05pm'],
   ]
   for (const [name, startAt, isExact, since] of cases) {
-    test(name, () => expect(withTimes(working(null), { startAt, isExact, done: null, stepAt: null }, now).since).toBe(since))
+    test(name, () => expect(withTimes(working(null), { startAt, isExact, done: null, stepAt: null, mood: 'busy' }, now).since).toBe(since))
   }
 })
 

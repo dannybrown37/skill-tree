@@ -1,26 +1,31 @@
 import type { ClientElements } from 'claude-code'
 
 import {
+  BACK_LABEL,
   GAP,
+  JUMP_LABEL,
   MINI_W,
   SPRITE_W,
   STATE_GLYPH,
-  USAGE_ROWS,
+  canJump,
   colorFor,
   compactColumns,
+  detailOf,
   foldedLine,
   frameFor,
-  layoutFor,
+  frameOf,
   miniFrameFor,
   moreLabel,
   quipFor,
+  soundLabel,
+  soundTarget,
   stepBar,
   tally,
   timeText,
-  usageFits,
   usageLine,
 } from './crew'
 import type { Cell, CompactColumns, Layout, Room } from './crew'
+import { needsDanny } from './pace'
 import type { Crew, Member, Mood, Steps, Usage } from '../types'
 
 export const FRAME_MS = 400
@@ -37,10 +42,9 @@ const SPRITE_BAR = 16
 type Els = Pick<ClientElements, 'Box' | 'Text'>
 
 const isFaded = (mood: Mood): boolean => mood === 'gone' || mood === 'napping'
-const needsDanny = (mood: Mood): boolean => mood === 'tapping' || mood === 'dizzy'
 
-const nameText = ({ Text }: Els, m: Member) => (
-  <Text wrap="truncate-end" bold color={colorFor(m.name)} dimColor={isFaded(m.mood)}>
+const nameText = ({ Text }: Els, m: Member, picked: string | null) => (
+  <Text wrap="truncate-end" bold inverse={m.id === picked} color={colorFor(m.name)} dimColor={isFaded(m.mood)}>
     {m.name}
   </Text>
 )
@@ -67,13 +71,13 @@ const nowText = ({ Text }: Els, m: Member) => (
 
 const stepsText = (m: Member, { done, total }: Steps): string => `${done}/${total}${m.left ? ` · ${m.left}` : ''}`
 
-const titleRow = (els: Els, m: Member) => {
+const titleRow = (els: Els, m: Member, picked: string | null) => {
   const { Box, Text } = els
   return (
     <Box flexDirection="row" gap={GAP} height={1}>
       <Box flexGrow={1} flexShrink={1}>
         <Text wrap="truncate-end">
-          {nameText(els, m)}
+          {nameText(els, m, picked)}
           <Text dimColor>{m.repo ? `  ${m.repo}` : ''}</Text>
         </Text>
       </Box>
@@ -85,7 +89,7 @@ const titleRow = (els: Els, m: Member) => {
   )
 }
 
-const spriteRow = (els: Els, m: Member, i: number, tick: number, cols: number) => {
+const spriteRow = (els: Els, m: Member, i: number, tick: number, cols: number, picked: string | null) => {
   const { Box, Text } = els
   const quip = quipFor(m.character, m.mood, m.name, Math.floor(tick / QUIP_TICKS))
   const barW = Math.max(4, Math.min(SPRITE_BAR, cols - SPRITE_W - 24))
@@ -100,7 +104,7 @@ const spriteRow = (els: Els, m: Member, i: number, tick: number, cols: number) =
         ))}
       </Box>
       <Box flexDirection="column" flexGrow={1} flexShrink={1}>
-        {titleRow(els, m)}
+        {titleRow(els, m, picked)}
         {nowText(els, m)}
         <Text wrap="truncate-end">
           {m.steps ? barText(els, m, m.steps, barW) : null}
@@ -115,7 +119,7 @@ const spriteRow = (els: Els, m: Member, i: number, tick: number, cols: number) =
 }
 
 /** Two rows: the bar sits under the small character, and the text gets the rest. */
-const duoRow = (els: Els, m: Member, i: number, tick: number, gap: number) => {
+const duoRow = (els: Els, m: Member, i: number, tick: number, gap: number, picked: string | null) => {
   const { Box, Text } = els
   return (
     <Box key={`${i}:${m.name}`} flexDirection="row" gap={GAP} marginTop={gap}>
@@ -126,7 +130,7 @@ const duoRow = (els: Els, m: Member, i: number, tick: number, gap: number) => {
         {m.steps ? barText(els, m, m.steps, MINI_W) : null}
       </Box>
       <Box flexDirection="column" flexGrow={1} flexShrink={1}>
-        {titleRow(els, m)}
+        {titleRow(els, m, picked)}
         <Box flexDirection="row" gap={GAP} height={1}>
           <Box flexGrow={1} flexShrink={1}>
             {nowText(els, m)}
@@ -140,7 +144,7 @@ const duoRow = (els: Els, m: Member, i: number, tick: number, gap: number) => {
   )
 }
 
-const compactRow = (els: Els, m: Member, i: number, tick: number, width: CompactColumns) => {
+const compactRow = (els: Els, m: Member, i: number, tick: number, width: CompactColumns, picked: string | null) => {
   const { Box, Text } = els
   const state = STATE_GLYPH[m.mood]
   return (
@@ -151,7 +155,7 @@ const compactRow = (els: Els, m: Member, i: number, tick: number, width: Compact
         </Text>
       </Box>
       <Box width={width.nameW} flexShrink={0}>
-        {nameText(els, m)}
+        {nameText(els, m, picked)}
       </Box>
       <Box width={width.stateW} flexShrink={0}>
         <Text bold={needsDanny(m.mood)} inverse={needsDanny(m.mood)} color={STATE_COLOR[m.mood]} dimColor={isFaded(m.mood)}>
@@ -181,15 +185,16 @@ const compactRow = (els: Els, m: Member, i: number, tick: number, width: Compact
   )
 }
 
-const packedRow = ({ Box, Text }: Els, cells: readonly Cell[], y: number, tick: number, more: string) => (
+const packedRow = ({ Box, Text }: Els, cells: readonly Cell[], y: number, tick: number, more: string, picked: string | null) => (
   <Box key={`packed:${y}`} flexDirection="row" gap={GAP} height={1}>
     {cells.map(({ member: m, text }, x) => (
       <Text key={String(x)} wrap="truncate-end">
         <Text bold={needsDanny(m.mood)} inverse={needsDanny(m.mood)} color={STATE_COLOR[m.mood]} dimColor={!needsDanny(m.mood) && tick % 2 === 1}>
           {text.slice(0, 1)}
         </Text>
-        <Text bold color={colorFor(m.name)}>
-          {text.slice(1)}
+        <Text> </Text>
+        <Text bold inverse={m.id === picked} color={colorFor(m.name)}>
+          {text.slice(2)}
         </Text>
       </Text>
     ))}
@@ -197,19 +202,19 @@ const packedRow = ({ Box, Text }: Els, cells: readonly Cell[], y: number, tick: 
   </Box>
 )
 
-const rowsOf = (els: Els, layout: Layout, tick: number, cols: number) => {
+const rowsOf = (els: Els, layout: Layout, tick: number, cols: number, picked: string | null) => {
   const { Text } = els
-  if (layout.view === 'full') return layout.shown.map((m, i) => spriteRow(els, m, i, tick, cols))
-  if (layout.view === 'duo') return layout.shown.map((m, i) => duoRow(els, m, i, tick, layout.gap))
+  if (layout.view === 'full') return layout.shown.map((m, i) => spriteRow(els, m, i, tick, cols, picked))
+  if (layout.view === 'duo') return layout.shown.map((m, i) => duoRow(els, m, i, tick, layout.gap, picked))
   if (layout.view === 'packed') {
     const { lines, hidden } = layout
-    return lines.map((cells, y) => packedRow(els, cells, y, tick, hidden > 0 && y === lines.length - 1 ? moreLabel(hidden) : ''))
+    return lines.map((cells, y) => packedRow(els, cells, y, tick, hidden > 0 && y === lines.length - 1 ? moreLabel(hidden) : '', picked))
   }
   const width = compactColumns(layout.shown, cols)
   return [
-    ...layout.shown.map((m, i) => compactRow(els, m, i, tick, width)),
+    ...layout.shown.map((m, i) => compactRow(els, m, i, tick, width, picked)),
     layout.folded.length > 0 ? (
-      <Text key="folded" wrap="truncate-end" dimColor>
+      <Text key="folded" wrap="truncate-end" dimColor inverse={layout.folded[0]?.id === picked}>
         {foldedLine(layout.folded, cols)}
       </Text>
     ) : null,
@@ -233,29 +238,80 @@ const usageRow = ({ Text }: Els, usage: Usage, cols: number) => (
   </Text>
 )
 
-export const crewTree = (els: Els, crew: Crew, usage: Usage, tick: number, room: Room) => {
+const FACT_W = 7
+// Actions, a gap and the card, then at least a few facts.
+const CARD_ROWS = 10
+
+const factRow = ({ Box, Text }: Els, label: string, text: string) =>
+  text ? (
+    <Box key={label} flexDirection="row" gap={GAP}>
+      <Box width={FACT_W} flexShrink={0}>
+        <Text dimColor>{label}</Text>
+      </Box>
+      <Box flexGrow={1} flexShrink={1}>
+        <Text wrap="wrap">{text}</Text>
+      </Box>
+    </Box>
+  ) : null
+
+/** One agent in full. The others that need a person stay on top. */
+export const detailTree = (els: Els, crew: Crew, m: Member, tick: number, { cols, rows }: Room) => {
   const { Box, Text } = els
-  const { cols } = room
-  const hasUsage = usage.windows.length > 0 && usageFits(crew.members, room)
-  const layout = layoutFor(crew.members, hasUsage ? { cols, rows: room.rows - USAGE_ROWS } : room)
-  const hasHeader = layout.view !== 'packed' || layout.hasHeader
+  const { others, hidden } = detailOf(crew.members, m, cols)
+  const { steps } = m
   return (
     <Box flexDirection="column">
-      {hasUsage ? usageRow(els, usage, cols) : null}
-      {crew.members.length === 0 ? (
-        <Text bold>no crew aboard</Text>
-      ) : hasHeader ? (
-        <Text wrap="truncate-end">
-          {tally(crew.members).map((t, i) => (
-            <Text key={t.mood} color={STATE_COLOR[t.mood]} dimColor={isFaded(t.mood)}>
-              {i > 0 ? ' · ' : ''}
-              {t.count} {t.word}
+      {others.length > 0 ? packedRow(els, others, 0, 0, hidden > 0 ? moreLabel(hidden) : '', null) : null}
+      <Text wrap="truncate-end">
+        <Text>{BACK_LABEL}</Text>
+        <Text>{'  '}</Text>
+        {canJump(m) ? <Text bold>{JUMP_LABEL}</Text> : <Text dimColor>fleet can't open this one</Text>}
+        <Text dimColor>{'  ↑↓ next'}</Text>
+      </Text>
+      {rows >= CARD_ROWS ? spriteRow(els, m, 0, tick, cols, null) : titleRow(els, m, null)}
+      <Box flexDirection="column" marginTop={rows >= CARD_ROWS ? GAP : 0}>
+        {factRow(els, 'Step', steps ? `${steps.done} of ${steps.total}${steps.note ? `: ${steps.note}` : ''}` : '')}
+        {factRow(els, 'Time', [m.since, m.elapsed && `${m.elapsed} so far`, m.left].filter(Boolean).join(' · '))}
+        {factRow(els, 'Repo', m.repo)}
+        {factRow(els, 'Folder', m.cwd)}
+        {/* fleet puts an agent's question or error where its brief was. */}
+        {factRow(els, needsDanny(m.mood) ? 'Says' : 'Brief', m.message)}
+      </Box>
+    </Box>
+  )
+}
+
+/** `isSoundOn`: null where the drawing takes no clicks. */
+export const crewTree = (els: Els, crew: Crew, usage: Usage, tick: number, room: Room, picked: string | null, isSoundOn: boolean | null) => {
+  const { Box, Text } = els
+  const { cols } = room
+  const frame = frameOf(crew, usage, room)
+  const hasSwitch = isSoundOn !== null && soundTarget(crew.members, frame, cols, isSoundOn) !== null
+  return (
+    <Box flexDirection="column">
+      {frame.hasUsage ? usageRow(els, usage, cols) : null}
+      {crew.members.length === 0 ? <Text bold>no crew aboard</Text> : null}
+      {frame.hasHeader ? (
+        <Box flexDirection="row" height={1} width={cols}>
+          <Box flexGrow={1} flexShrink={1}>
+            <Text wrap="truncate-end">
+              {tally(crew.members).map((t, i) => (
+                <Text key={t.mood} color={STATE_COLOR[t.mood]} dimColor={isFaded(t.mood)}>
+                  {i > 0 ? ' · ' : ''}
+                  {t.count} {t.word}
+                </Text>
+              ))}
             </Text>
-          ))}
-        </Text>
+          </Box>
+          {hasSwitch ? (
+            <Box flexShrink={0}>
+              <Text dimColor>{soundLabel(isSoundOn)}</Text>
+            </Box>
+          ) : null}
+        </Box>
       ) : null}
       {crew.error ? (
-        <Text color="red" wrap="truncate-end">
+        <Text color="error" wrap="truncate-end">
           can't reach fleet: {crew.error}
         </Text>
       ) : null}
@@ -264,7 +320,7 @@ export const crewTree = (els: Els, crew: Crew, usage: Usage, tick: number, room:
           <Text dimColor>Launch one: fleet new NAME -p "task"</Text>
         </Box>
       ) : null}
-      {rowsOf(els, layout, tick, cols)}
+      {rowsOf(els, frame.layout, tick, cols, picked)}
     </Box>
   )
 }
