@@ -369,7 +369,7 @@ describe('tally', () => {
 const WIDE = 200
 const shapeOf = (layout: Layout) => {
   if (layout.view === 'packed') return { view: layout.view, rows: layout.lines.length + (layout.hasHeader ? 1 : 0), hidden: layout.hidden }
-  if (layout.view === 'duo') return { view: layout.view, shown: layout.shown.length, gap: layout.gap }
+  if (layout.view === 'duo') return { view: layout.view, shown: layout.shown.length, lead: layout.lead, gap: layout.gap }
   return { view: layout.view, shown: layout.shown.length, folded: layout.view === 'compact' ? layout.folded.length : 0 }
 }
 
@@ -377,11 +377,11 @@ describe('layoutFor', () => {
   const crowd = { busy: 5, celebrating: 8, napping: 2 }
   const cases: [string, Partial<Record<Mood, number>>, number, ReturnType<typeof shapeOf>][] = [
     ['full sprites when they fit exactly', { busy: 3 }, 13, { view: 'full', shown: 3, folded: 0 }],
-    ['two rows and a gap, one row short of full', { busy: 3 }, 12, { view: 'duo', shown: 3, gap: 1 }],
-    ['the gap goes next', { busy: 3 }, 9, { view: 'duo', shown: 3, gap: 0 }],
-    ['two rows each when they fit exactly', { busy: 3 }, 7, { view: 'duo', shown: 3, gap: 0 }],
+    ['two rows and a gap, one row short of full', { busy: 3 }, 12, { view: 'duo', shown: 3, lead: 1, gap: 1 }],
+    ['the gap goes next', { busy: 3 }, 9, { view: 'duo', shown: 3, lead: 1, gap: 0 }],
+    ['two rows each when they fit exactly', { busy: 3 }, 7, { view: 'duo', shown: 3, lead: 0, gap: 0 }],
     ['a row each one short of that', { busy: 3 }, 6, { view: 'compact', shown: 3, folded: 0 }],
-    ['12 agents in a tall dock keep two rows each', { busy: 12 }, 39, { view: 'duo', shown: 12, gap: 1 }],
+    ['12 agents in a tall dock keep two rows and a gap', { busy: 12 }, 37, { view: 'duo', shown: 12, lead: 1, gap: 1 }],
     ['15 agents in a 30-row dock: a row each', crowd, 30, { view: 'compact', shown: 15, folded: 0 }],
     ['a row each when they fit exactly', crowd, 16, { view: 'compact', shown: 15, folded: 0 }],
     ['done folds one row short of that', crowd, 15, { view: 'compact', shown: 7, folded: 8 }],
@@ -699,6 +699,7 @@ describe('clicks', () => {
     ['full: the second', at({ busy: 2 }, none, 30, 5, 6), open('busy-1')],
     ['full: the usage row moves them down', at({ busy: 2 }, some, 30, 5, 2), null],
     ['two rows each', at({ busy: 3 }, none, 7, 0, 4), open('busy-1')],
+    ['two rows each, a blank one under the header', at({ busy: 3 }, none, 8, 0, 4), open('busy-1')],
     ['a row each', at({ busy: 3 }, none, 4, 0, 2), open('busy-1')],
     ['the folded line opens its first', at({ busy: 2, celebrating: 4 }, none, 4, 0, 3), open('celebrating-0')],
     ['packed: by column', at({ busy: 9 }, none, 4, 10, 1), open('busy-1')],

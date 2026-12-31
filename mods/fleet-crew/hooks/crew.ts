@@ -438,7 +438,7 @@ export type Cell = { member: Member; text: string }
 
 export type Layout =
   | { view: 'full'; shown: readonly Member[] }
-  | { view: 'duo'; shown: readonly Member[]; gap: number }
+  | { view: 'duo'; shown: readonly Member[]; lead: number; gap: number }
   | { view: 'compact'; shown: readonly Member[]; folded: readonly Member[] }
   | { view: 'packed'; lines: readonly (readonly Cell[])[]; hasHeader: boolean; hidden: number }
 
@@ -449,8 +449,9 @@ export const layoutFor = (members: readonly Member[], room: Room): Layout => {
   const { rows } = room
   // The blank row under the header and between sprites: one per agent.
   if (HEADER_ROWS + members.length * (SPRITE_H + GAP) <= rows) return { view: 'full', shown: members }
-  for (const gap of [GAP, 0]) {
-    if (HEADER_ROWS + members.length * (DUO_H + gap) <= rows) return { view: 'duo', shown: members, gap }
+  // The blank rows between agents go first, then the one under the header.
+  for (const { lead, gap } of [{ lead: GAP, gap: GAP }, { lead: GAP, gap: 0 }, { lead: 0, gap: 0 }]) {
+    if (HEADER_ROWS + lead + members.length * (DUO_H + gap) - gap <= rows) return { view: 'duo', shown: members, lead, gap }
   }
   const active = members.filter(m => !RESTING.includes(m.mood))
   if (HEADER_ROWS + members.length <= rows) return { view: 'compact', shown: members, folded: [] }
@@ -501,9 +502,10 @@ const cellTargets = (cells: readonly Cell[], y: number): Target[] => {
 export const agentTargets = ({ layout, top }: Frame, cols: number): Target[] => {
   if (layout.view === 'packed') return layout.lines.flatMap((cells, i) => cellTargets(cells, top + i))
   const gap = layout.view === 'full' ? GAP : layout.view === 'duo' ? layout.gap : 0
+  const lead = layout.view === 'full' ? GAP : layout.view === 'duo' ? layout.lead : 0
   const h = layout.view === 'full' ? SPRITE_H : layout.view === 'duo' ? DUO_H : 1
   const rows = [...layout.shown, ...(layout.view === 'compact' ? layout.folded.slice(0, 1) : [])]
-  return rows.map((m, i) => ({ x: 0, y: top + i * (h + gap) + gap, w: cols, h, action: { kind: 'open', id: m.id } }))
+  return rows.map((m, i) => ({ x: 0, y: top + lead + i * (h + gap), w: cols, h, action: { kind: 'open', id: m.id } }))
 }
 
 export const SOUND_LABEL = { on: '♪ on', off: '♪ off' } as const

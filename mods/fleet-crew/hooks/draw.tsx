@@ -205,7 +205,7 @@ const packedRow = ({ Box, Text }: Els, cells: readonly Cell[], y: number, tick: 
 const rowsOf = (els: Els, layout: Layout, tick: number, cols: number, picked: string | null) => {
   const { Text } = els
   if (layout.view === 'full') return layout.shown.map((m, i) => spriteRow(els, m, i, tick, cols, picked))
-  if (layout.view === 'duo') return layout.shown.map((m, i) => duoRow(els, m, i, tick, layout.gap, picked))
+  if (layout.view === 'duo') return layout.shown.map((m, i) => duoRow(els, m, i, tick, i === 0 ? layout.lead : layout.gap, picked))
   if (layout.view === 'packed') {
     const { lines, hidden } = layout
     return lines.map((cells, y) => packedRow(els, cells, y, tick, hidden > 0 && y === lines.length - 1 ? moreLabel(hidden) : '', picked))
@@ -270,7 +270,7 @@ export const detailTree = (els: Els, crew: Crew, m: Member, tick: number, { cols
       </Text>
       {rows >= CARD_ROWS ? spriteRow(els, m, 0, tick, cols, null) : titleRow(els, m, null)}
       <Box flexDirection="column" marginTop={rows >= CARD_ROWS ? GAP : 0}>
-        {factRow(els, 'Step', steps ? `${steps.done} of ${steps.total}${steps.note ? `: ${steps.note}` : ''}` : '')}
+        {factRow(els, 'Steps', steps ? `${steps.done} of ${steps.total} done${steps.note ? `, now: ${steps.note}` : ''}` : '')}
         {factRow(els, 'Time', [m.since, m.elapsed && `${m.elapsed} so far`, m.left].filter(Boolean).join(' · '))}
         {factRow(els, 'Repo', m.repo)}
         {factRow(els, 'Folder', m.cwd)}
