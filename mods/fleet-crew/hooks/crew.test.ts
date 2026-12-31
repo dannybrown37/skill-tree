@@ -1,15 +1,22 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
+  AGENT_COLORS,
   CHARACTERS,
   MINI_W,
   SPRITE_H,
   SPRITE_W,
   characterFor,
+  colorFor,
   compactColumns,
-  fleetArgv,
+  agentTargets,
+  canJump,
+  detailOf,
+  fleetScript,
   foldedLine,
   frameFor,
+  frameOf,
+  hitAt,
   layoutFor,
   miniFrameFor,
   moreLabel,
@@ -19,6 +26,9 @@ import {
   quipFor,
   repoFromCwd,
   stepBar,
+  stepTo,
+  titleFit,
+  soundTarget,
   tally,
   usageFits,
   usageLine,
@@ -76,6 +86,7 @@ describe('moodFor', () => {
     ['idle', { done: 5, total: 5, note: '' }, 'celebrating'],
     ['working', { done: 5, total: 5, note: '' }, 'busy'],
     ['error', null, 'dizzy'],
+    ['failed', null, 'dizzy'],
     ['exited', null, 'gone'],
     ['gone', null, 'gone'],
     ['unknown', null, 'booting'],
@@ -113,15 +124,60 @@ describe('parseSteps', () => {
 
 describe('stepBar', () => {
   const cases: [number, number, number, string][] = [
-    [0, 4, 8, '░░░░░░░░'],
-    [2, 4, 8, '████░░░░'],
+    [0, 4, 8, '        '],
+    [2, 4, 8, '████    '],
     [4, 4, 8, '████████'],
-    [1, 3, 6, '██░░░░'],
+    [1, 3, 6, '██    '],
+    [1, 3, 8, '██▋     '],
+    [3, 7, 8, '███▍    '],
+    [1, 999, 8, '▏       '],
+    [998, 999, 8, '███████▉'],
     [1, 3, 0, ''],
   ]
   for (const [done, total, width, bar] of cases) {
     test(`${done}/${total} at ${width}`, () => {
       expect(stepBar({ done, total, note: '' }, width)).toBe(bar)
+    })
+  }
+})
+
+describe('colorFor', () => {
+  const luminance = (hex: string): number => {
+    const [r = 0, g = 0, b = 0] = [1, 3, 5].map(i => {
+      const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (a: string, b: string): number => {
+    const [hi = 0, lo = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+
+  // What a 256-colour terminal shows in its place.
+  const inCube = (hex: string): string =>
+    `#${[1, 3, 5].map(i => [0, 95, 135, 175, 215, 255][Math.round(Number.parseInt(hex.slice(i, i + 2), 16) / 51)]?.toString(16).padStart(2, '0')).join('')}`
+
+  test('a name keeps its colour', () => {
+    expect(colorFor('map-tiles')).toBe(colorFor('map-tiles'))
+  })
+
+  test('256 colours keep them apart', () => {
+    expect(new Set(AGENT_COLORS.map(inCube)).size).toBe(AGENT_COLORS.length)
+  })
+
+  test('names spread over the whole palette', () => {
+    const used = new Set(Array.from({ length: 200 }, (_, i) => colorFor(`agent-${i}`)))
+    expect([...used].sort()).toEqual([...AGENT_COLORS].sort())
+  })
+
+  // Claude Code's own panel backgrounds.
+  for (const [theme, background] of [['dark', '#262626'], ['light', '#eeeeee']] as const) {
+    test(`every colour reads on the ${theme} panel`, () => {
+      for (const color of AGENT_COLORS) {
+        expect(contrast(color, background)).toBeGreaterThan(3)
+        expect(contrast(inCube(color), background)).toBeGreaterThan(2.9)
+      }
     })
   }
 })
@@ -142,13 +198,20 @@ describe('parseFleet', () => {
     expect(parseFleet(JSON.stringify([row]), 'managed')).toEqual({
       members: [
         {
+          id: `bike-endless\n${row.cwd}`,
           name: 'bike-endless',
           repo: 'the-letter-station',
+          cwd: row.cwd,
+          isManaged: true,
           character: 'biker',
           state: 'working',
           mood: 'busy',
           brief: 'Make the bike ride endless',
+          message: 'Make the bike ride endless',
           steps: { done: 1, total: 4, note: 'track gen' },
+          elapsed: '',
+          left: '',
+          since: '',
         },
       ],
       error: '',
@@ -252,7 +315,7 @@ describe('quips', () => {
   })
 })
 
-describe('fleetArgv', () => {
+describe('fleetScript', () => {
   const cases: [string, { home: string; dotfiles: string }, string][] = [
     ['', { home: '/h', dotfiles: '/d' }, '/d/scripts/fleet.sh'],
     ['', { home: '/h', dotfiles: '' }, '/h/projects/dotfiles/scripts/fleet.sh'],
@@ -261,7 +324,7 @@ describe('fleetArgv', () => {
   ]
   for (const [option, env, script] of cases) {
     test(`${JSON.stringify(option)} -> ${script}`, () => {
-      expect(fleetArgv(option, env)).toEqual([script, 'ls', '--json'])
+      expect(fleetScript(option, env)).toBe(script)
     })
   }
 })
@@ -275,13 +338,20 @@ test('control characters in fleet output never reach a Text', () => {
 })
 
 const member = (name: string, mood: Mood, steps: Member['steps'] = null): Member => ({
+  id: name,
   name,
   repo: '',
+  cwd: '',
+  isManaged: true,
   character: 'crab',
   state: '',
   mood,
   brief: '',
+  message: '',
   steps,
+  elapsed: '',
+  left: '',
+  since: '',
 })
 const crewOf = (moods: Partial<Record<Mood, number>>): Member[] =>
   Object.entries(moods).flatMap(([mood, n]) => Array.from({ length: n }, (_, i) => member(`${mood}-${i}`, mood as Mood)))
@@ -302,6 +372,7 @@ describe('tally', () => {
 const WIDE = 200
 const shapeOf = (layout: Layout) => {
   if (layout.view === 'packed') return { view: layout.view, rows: layout.lines.length + (layout.hasHeader ? 1 : 0), hidden: layout.hidden }
+  if (layout.view === 'duo') return { view: layout.view, shown: layout.shown.length, lead: layout.lead, gap: layout.gap }
   return { view: layout.view, shown: layout.shown.length, folded: layout.view === 'compact' ? layout.folded.length : 0 }
 }
 
@@ -309,7 +380,11 @@ describe('layoutFor', () => {
   const crowd = { busy: 5, celebrating: 8, napping: 2 }
   const cases: [string, Partial<Record<Mood, number>>, number, ReturnType<typeof shapeOf>][] = [
     ['full sprites when they fit exactly', { busy: 3 }, 13, { view: 'full', shown: 3, folded: 0 }],
-    ['compact one row short of full', { busy: 3 }, 12, { view: 'compact', shown: 3, folded: 0 }],
+    ['two rows and a gap, one row short of full', { busy: 3 }, 12, { view: 'duo', shown: 3, lead: 1, gap: 1 }],
+    ['the gap goes next', { busy: 3 }, 9, { view: 'duo', shown: 3, lead: 1, gap: 0 }],
+    ['two rows each when they fit exactly', { busy: 3 }, 7, { view: 'duo', shown: 3, lead: 0, gap: 0 }],
+    ['a row each one short of that', { busy: 3 }, 6, { view: 'compact', shown: 3, folded: 0 }],
+    ['12 agents in a tall dock keep two rows and a gap', { busy: 12 }, 37, { view: 'duo', shown: 12, lead: 1, gap: 1 }],
     ['15 agents in a 30-row dock: a row each', crowd, 30, { view: 'compact', shown: 15, folded: 0 }],
     ['a row each when they fit exactly', crowd, 16, { view: 'compact', shown: 15, folded: 0 }],
     ['done folds one row short of that', crowd, 15, { view: 'compact', shown: 7, folded: 8 }],
@@ -416,17 +491,23 @@ describe('foldedLine', () => {
 describe('compactColumns', () => {
   const crew = [member('reader-drop-favorite', 'busy', { done: 2, total: 12, note: 'x' }), member('tarn', 'napping')]
   const cases: [string, number, ReturnType<typeof compactColumns>][] = [
-    ['wide: name, state word, long bar', 80, { nameW: 20, stateW: 11, hasWord: true, barW: 8 }],
-    ['medium: the bar shrinks first', 52, { nameW: 20, stateW: 11, hasWord: true, barW: 4 }],
-    ['narrow: the state is its glyph', 40, { nameW: 20, stateW: 1, hasWord: false, barW: 4 }],
-    ['narrower: just the count', 36, { nameW: 20, stateW: 1, hasWord: false, barW: 0 }],
-    ['a name wider than the pane stops at its edge', 20, { nameW: 10, stateW: 1, hasWord: false, barW: 0 }],
+    ['wide: name, state word, long bar', 80, { nameW: 20, stateW: 11, hasWord: true, barW: 8, countW: 4, timeW: 0 }],
+    ['medium: the bar shrinks first', 52, { nameW: 20, stateW: 11, hasWord: true, barW: 4, countW: 4, timeW: 0 }],
+    ['narrow: the state is its glyph', 40, { nameW: 20, stateW: 1, hasWord: false, barW: 4, countW: 4, timeW: 0 }],
+    ['narrower: just the count', 36, { nameW: 20, stateW: 1, hasWord: false, barW: 0, countW: 4, timeW: 0 }],
+    ['a name wider than the pane stops at its edge', 20, { nameW: 10, stateW: 1, hasWord: false, barW: 0, countW: 4, timeW: 0 }],
   ]
   for (const [name, cols, want] of cases) {
     test(name, () => {
       expect(compactColumns(crew, cols)).toEqual(want)
     })
   }
+
+  test('the times show only when the note keeps its room', () => {
+    const timed = crew.map(m => ({ ...m, elapsed: '1h 05m', left: '≈ 8m left' }))
+    expect(compactColumns(timed, 100).timeW).toBe(18)
+    expect(compactColumns(timed, 60).timeW).toBe(0)
+  })
 })
 
 describe('mini characters', () => {
@@ -489,7 +570,7 @@ describe('usageOf', () => {
   ]
   for (const [name, at, reset] of resets) {
     test(`reset ${name}: ${reset}`, () => {
-      expect(usageOf([limit('five_hour', 72, at)], now, now)).toEqual({ windows: [{ label: '5h', percent: 72, reset }], asOf: '' })
+      expect(usageOf([limit('five_hour', 72, at)], now, now)).toMatchObject({ windows: [{ label: '5h', percent: 72, reset }], asOf: '' })
     })
   }
 
@@ -502,7 +583,7 @@ describe('usageOf', () => {
   })
 
   test('no reading is no windows', () => {
-    expect(usageOf([], now, now)).toEqual({ windows: [], asOf: '' })
+    expect(usageOf([], now, now)).toEqual({ windows: [], asOf: '', forecast: null })
   })
 
   test('no usable reset time keeps the percentage', () => {
@@ -540,15 +621,22 @@ describe('usageLine', () => {
       { label: 'week', percent: 41, reset: 'Thu' },
     ],
     asOf: '',
+    forecast: null,
   }
+  const lasts = { text: 'lasts until the reset at this pace', short: 'lasts', isTight: false }
   const cases: [string, Usage, number, string][] = [
-    ['wide', usage, 80, '5h ███████░░░ 72% · resets 7pm   week ████░░░░░░ 41% · resets Thu'],
-    ['the bars shrink first', usage, 60, '5h ████░░ 72% · resets 7pm   week ██░░░░ 41% · resets Thu'],
-    ['then the word', usage, 45, '5h ███░ 72% · 7pm   week ██░░ 41% · Thu'],
+    ['wide', usage, 80, '5h ███████▎   72% · resets 7pm   week ████▏      41% · resets Thu'],
+    ['the bars shrink first', usage, 60, '5h ████▍  72% · resets 7pm   week ██▌    41% · resets Thu'],
+    ['then the word', usage, 45, '5h ████▍  72% · 7pm   week ██▌    41% · Thu'],
+    ['then more of the bars', usage, 40, '5h ██▉  72% · 7pm   week █▋   41% · Thu'],
     ['then the bars go', usage, 36, '5h 72% · 7pm   week 41% · Thu'],
-    ['stale', { ...usage, asOf: '2:25pm' }, 90, '5h ███████░░░ 72% · resets 7pm   week ████░░░░░░ 41% · resets Thu   as of 2:25pm'],
+    ['stale', { ...usage, asOf: '2:25pm' }, 90, '5h ███████▎   72% · resets 7pm   week ████▏      41% · resets Thu   as of 2:25pm'],
     ['no reset time', { ...usage, windows: [{ label: '5h', percent: 100, reset: '' }] }, 80, '5h ██████████ 100%'],
-    ['no data', { windows: [], asOf: '' }, 80, ''],
+    ['no data', { windows: [], asOf: '', forecast: null }, 80, ''],
+    ['a forecast', { ...usage, forecast: lasts }, 110, '5h ███████▎   72% · resets 7pm   week ████▏      41% · resets Thu   lasts until the reset at this pace'],
+    ['narrower: a short one', { ...usage, forecast: lasts }, 66, '5h ████▍  72% · 7pm   week ██▌    41% · Thu   lasts'],
+    ['narrower still: the forecast outlives the bars', { ...usage, forecast: lasts }, 40, '5h 72% · 7pm   week 41% · Thu   lasts'],
+    ['and goes last', { ...usage, forecast: lasts }, 34, '5h 72% · 7pm   week 41% · Thu'],
   ]
   for (const [name, value, cols, want] of cases) {
     test(name, () => {
@@ -598,4 +686,106 @@ describe('parseUsageReport', () => {
       expect(parseUsageReport(report, now)).toEqual(limits as never)
     })
   }
+})
+
+describe('clicks', () => {
+  const none: Usage = { windows: [], asOf: '', forecast: null }
+  const some: Usage = { ...none, windows: [{ label: '5h', percent: 1, reset: '' }] }
+  const crew = (moods: Partial<Record<Mood, number>>) => ({ members: crewOf(moods), error: '' })
+  const at = (moods: Partial<Record<Mood, number>>, usage: Usage, rows: number, x: number, y: number) =>
+    hitAt(agentTargets(frameOf(crew(moods), usage, { cols: 40, rows }), 40), x, y)
+  const open = (id: string) => ({ kind: 'open', id })
+  const cases: [string, ReturnType<typeof at>, ReturnType<typeof open> | null][] = [
+    ['full: the first agent', at({ busy: 2 }, none, 30, 5, 2), open('busy-0')],
+    ['full: its last row', at({ busy: 2 }, none, 30, 5, 4), open('busy-0')],
+    ['full: the gap', at({ busy: 2 }, none, 30, 5, 5), null],
+    ['full: the second', at({ busy: 2 }, none, 30, 5, 6), open('busy-1')],
+    ['full: the usage row moves them down', at({ busy: 2 }, some, 30, 5, 2), null],
+    ['two rows each', at({ busy: 3 }, none, 7, 0, 4), open('busy-1')],
+    ['two rows each, a blank one under the header', at({ busy: 3 }, none, 8, 0, 4), open('busy-1')],
+    ['a row each', at({ busy: 3 }, none, 4, 0, 2), open('busy-1')],
+    ['the folded line opens its first', at({ busy: 2, celebrating: 4 }, none, 4, 0, 3), open('celebrating-0')],
+    ['packed: by column', at({ busy: 9 }, none, 4, 10, 1), open('busy-1')],
+    ['packed: between two', at({ busy: 9 }, none, 4, 8, 1), null],
+    ['the header', at({ busy: 2 }, none, 30, 0, 0), null],
+  ]
+  for (const [name, got, want] of cases) test(name, () => expect(got).toEqual(want as never))
+
+  test('the sound switch sits right of the counts, or not at all', () => {
+    const { members, error } = crew({ busy: 2 })
+    const frame = frameOf({ members, error }, some, { cols: 40, rows: 30 })
+    expect(soundTarget(members, frame, 40, true)).toEqual({ x: 36, y: 1, w: 4, h: 1, action: { kind: 'sound' } })
+    expect(soundTarget(members, frame, 12, true)).toBeNull()
+  })
+})
+
+describe('titleFit', () => {
+  const caller = { ...member('checkout-flow', 'tapping'), elapsed: '1h 05m', repo: 'paper-shop' }
+  const cases: [string, number, ReturnType<typeof titleFit>][] = [
+    ['all of it', 40, { hasTime: true, hasWord: true, hasRepo: true }],
+    ['the repo goes first', 39, { hasTime: true, hasWord: true, hasRepo: false }],
+    ['then the time', 33, { hasTime: false, hasWord: true, hasRepo: false }],
+    ['the word stays while it fits', 27, { hasTime: false, hasWord: true, hasRepo: false }],
+    ['then only its sign', 26, { hasTime: false, hasWord: false, hasRepo: false }],
+  ]
+  for (const [name, width, want] of cases) test(name, () => expect(titleFit(caller, width)).toEqual(want))
+})
+
+describe('stepTo', () => {
+  const ids = ['a', 'b', 'c']
+  const cases: [string | null, number, string | null][] = [
+    [null, 1, 'a'],
+    [null, -1, 'a'],
+    ['a', 1, 'b'],
+    ['c', 1, 'c'],
+    ['a', -1, 'a'],
+    ['left the crew', 1, 'a'],
+  ]
+  for (const [from, by, want] of cases) test(`${from} ${by} -> ${want}`, () => expect(stepTo(ids, from, by)).toBe(want))
+  test('nobody aboard', () => expect(stepTo([], null, 1)).toBeNull())
+})
+
+describe('canJump', () => {
+  const cases: [string, string, boolean][] = [
+    ['map-tiles', 'map-tiles', true],
+    ['v1.2_x', 'v1.2_x', true],
+    ['--help', '--help', false],
+    ['a;rm', 'a;rm', false],
+    ['two words', 'two words', false],
+    ['cut…', 'cut-long-name', false],
+    ['cut', 'cut-long-name', false],
+    ['', '', false],
+  ]
+  for (const [name, raw, want] of cases) {
+    test(`${raw || '(none)'} shown as ${name || '(none)'}`, () => expect(canJump({ ...member(name, 'busy'), id: `${raw}\n/p` })).toBe(want))
+  }
+})
+
+test('an agent fleet did not start cannot be jumped to', () => expect(canJump({ ...member('a', 'busy'), id: 'a\n/p', isManaged: false })).toBe(false))
+
+describe('detailOf', () => {
+  test('every other agent that needs a person is drawn or counted, at any width', () => {
+    const crew = crewOf({ tapping: 3, dizzy: 2, busy: 4 })
+    for (let cols = 10; cols <= 120; cols += 5) {
+      const { others, hidden } = detailOf(crew, crew[0] as Member, { cols, rows: 3 })
+      expect(others.flat().length + hidden).toBe(4)
+      expect(others.length).toBeLessThanOrEqual(3)
+    }
+  })
+
+  test('each has its name whole where there is room for the rows', () => {
+    const crew = crewOf({ tapping: 3, dizzy: 2 })
+    const { others, hidden, targets } = detailOf(crew, crew[0] as Member, { cols: 14, rows: 20 })
+    expect(hidden).toBe(0)
+    expect(others.map(line => line.map(c => c.member.name).join())).toEqual(['tapping-1', 'tapping-2', 'dizzy-0', 'dizzy-1'])
+    expect(hitAt(targets, 2, 1)).toEqual({ kind: 'open', id: 'tapping-2' })
+    expect(hitAt(targets, 2, 4)).toEqual({ kind: 'back' })
+  })
+
+  test('nobody else calls: no strip, and the buttons come first', () => {
+    const crew = crewOf({ tapping: 1, busy: 4 })
+    const { others, targets } = detailOf(crew, crew[0] as Member, { cols: 60, rows: 20 })
+    expect(others).toEqual([])
+    expect(hitAt(targets, 2, 0)).toEqual({ kind: 'back' })
+  })
 })

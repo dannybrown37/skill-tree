@@ -1,17 +1,20 @@
 import type { SessionRateLimit } from 'claude-code'
 
+import { DAY_MS, FRESH_MS, WEEKDAYS, clockTime, forecastOf, needsPerson } from './pace'
 import type { Crew, Member, Mood, Steps, Usage } from '../types'
 
 export const SPRITE_W = 8
 export const SPRITE_H = 3
 export const MINI_W = 7
+const DUO_H = 2
 const BODY_W = 6
 const MAX_MEMBERS = 40
 const MAX_BRIEF = 120
 const MAX_NOTE = 80
+const MAX_MESSAGE = 1500
 const MAX_TOTAL = 999
 
-type Frame = readonly [string, string, string]
+type Pose = readonly [string, string, string]
 
 // One line each. busy and party fill MINI_W; the others leave the last column
 // to the mood's mark (MINI_MARK).
@@ -25,13 +28,12 @@ type Mini = {
 
 type Character = {
   id: string
-  color: string
-  rest: Frame
-  busy: readonly Frame[]
-  tap: readonly Frame[]
-  nap: Frame
-  party: readonly Frame[]
-  dizzy: Frame
+  rest: Pose
+  busy: readonly Pose[]
+  tap: readonly Pose[]
+  nap: Pose
+  party: readonly Pose[]
+  dizzy: Pose
   busyQuips: readonly string[]
   mini: Mini
 }
@@ -41,7 +43,6 @@ type Character = {
 export const CHARACTERS: Record<string, Character> = {
   tarn: {
     id: 'tarn',
-    color: '#5fa8d3',
     rest: [' ,,,, ', '<(°°)>', '~~~~~~'],
     busy: [
       [' ,,,, ', '<(°o)>', '~^~~^~'],
@@ -69,7 +70,6 @@ export const CHARACTERS: Record<string, Character> = {
   },
   biker: {
     id: 'biker',
-    color: '#e8a33d',
     rest: ['  o   ', ' <|\\  ', '(o)(o)'],
     busy: [
       ['  o   ', ' <|\\  ', '(-)(-)'],
@@ -98,7 +98,6 @@ export const CHARACTERS: Record<string, Character> = {
   },
   robot: {
     id: 'robot',
-    color: '#9aa5b1',
     rest: ['[o_o] ', '/[=]\\ ', ' d b  '],
     busy: [
       ['[o_o] ', '/[=]-o', ' d b  '],
@@ -126,7 +125,6 @@ export const CHARACTERS: Record<string, Character> = {
   },
   wizard: {
     id: 'wizard',
-    color: '#8f8cf4',
     rest: ['  /\\  ', ' (oo) ', ' /##\\ '],
     busy: [
       ['  /\\ *', ' (oo)/', ' /##\\ '],
@@ -154,7 +152,6 @@ export const CHARACTERS: Record<string, Character> = {
   },
   climber: {
     id: 'climber',
-    color: '#d9734e',
     rest: ['  |o  ', '  |\\  ', '  |/\\ '],
     busy: [
       ['  |o/ ', '  |\\  ', '  |/\\ '],
@@ -181,7 +178,6 @@ export const CHARACTERS: Record<string, Character> = {
   },
   crab: {
     id: 'crab',
-    color: '#D97757',
     rest: ['(\\  /)', '(o..o)', "/ '' \\"],
     busy: [
       ['(\\  /)', '(o..o)', "/ '' \\"],
@@ -216,7 +212,7 @@ const REPO_CHARACTER: Record<string, string> = {
   'git-a-grip': 'climber',
 }
 
-const AURA: Record<Mood, readonly Frame[]> = {
+const AURA: Record<Mood, readonly Pose[]> = {
   busy: [['  ', '  ', '  ']],
   tapping: [
     ['? ', '  ', '  '],
@@ -299,14 +295,15 @@ export const moodFor = (state: string, steps: Steps | null): Mood => {
   if (state === 'working') return 'busy'
   if (state === 'waiting') return 'tapping'
   if (state === 'idle') return steps && steps.done >= steps.total ? 'celebrating' : 'napping'
-  if (state === 'error') return 'dizzy'
+  // `failed`: a scheduled agent that did not start.
+  if (state === 'error' || state === 'failed') return 'dizzy'
   if (state === 'exited' || state === 'gone') return 'gone'
   return 'booting'
 }
 
 const pick = <T>(list: readonly T[], tick: number): T => list[((tick % list.length) + list.length) % list.length] as T
 
-const bodyFrames = (c: Character, mood: Mood): readonly Frame[] => {
+const bodyFrames = (c: Character, mood: Mood): readonly Pose[] => {
   if (mood === 'busy') return c.busy
   if (mood === 'tapping') return c.tap
   if (mood === 'celebrating') return c.party
@@ -340,11 +337,20 @@ export const quipFor = (characterId: string, mood: Mood, name: string, slot: num
   return pick(list, hash(`${name}:${mood}`) + slot)
 }
 
-export const colorFor = (characterId: string): string => characterById(characterId).color
+// Mid-tones, so one set reads on dark and light, and none looks like a state colour (amber, red, green).
+// Inside tmux Claude Code rounds them to the 256-colour cube, so each is picked to hold there too.
+export const AGENT_COLORS = ['#4678d6', '#147f96', '#a04ce1', '#cd4ca0', '#787840', '#4c7896'] as const
 
-export const stepBar = (steps: Steps, width: number): string => {
-  const filled = Math.round((width * steps.done) / steps.total)
-  return '█'.repeat(filled) + '░'.repeat(Math.max(0, width - filled))
+export const colorFor = (name: string): string => pick(AGENT_COLORS, hash(name))
+
+const EIGHTHS = ['', '▏', '▎', '▍', '▌', '▋', '▊', '▉'] as const
+
+/** Spaces are the empty part: draw it on a track colour. Only 0 looks empty and only all of it looks full. */
+export const stepBar = ({ done, total }: Steps, width: number): string => {
+  const cells = width * 8
+  const near = Math.round((cells * done) / total)
+  const filled = done <= 0 ? 0 : done >= total ? cells : Math.max(1, Math.min(cells - 1, near))
+  return ('█'.repeat(Math.floor(filled / 8)) + (EIGHTHS[filled % 8] ?? '')).slice(0, width).padEnd(width)
 }
 
 // Text refuses control characters; fleet passes through whatever a brief held.
@@ -372,16 +378,26 @@ export type Include = 'managed' | 'all'
 
 const memberOf = (row: unknown): Member | null => {
   if (!isRecord(row) || typeof row.name !== 'string' || typeof row.state !== 'string') return null
-  const repo = repoFromCwd(typeof row.cwd === 'string' ? row.cwd : '')
+  const cwd = typeof row.cwd === 'string' ? row.cwd : ''
+  const repo = repoFromCwd(cwd)
   const steps = parseSteps(row.steps)
+  const message = typeof row.message === 'string' ? row.message : ''
   return {
+    // include=all can list two sessions under one name.
+    id: `${row.name}\n${cwd}`,
     name: clean(row.name, 60),
     repo: clean(repo, 60),
+    cwd: clean(cwd, 300),
+    isManaged: row.managed === true,
     character: characterFor(repo).id,
     state: clean(row.state, 20),
     mood: moodFor(row.state, steps),
-    brief: clean(typeof row.message === 'string' ? row.message : '', MAX_BRIEF),
+    brief: clean(message, MAX_BRIEF),
+    message: clean(message, MAX_MESSAGE),
     steps,
+    elapsed: '',
+    left: '',
+    since: '',
   }
 }
 
@@ -423,16 +439,21 @@ export type Cell = { member: Member; text: string }
 
 export type Layout =
   | { view: 'full'; shown: readonly Member[] }
+  | { view: 'duo'; shown: readonly Member[]; lead: number; gap: number }
   | { view: 'compact'; shown: readonly Member[]; folded: readonly Member[] }
   | { view: 'packed'; lines: readonly (readonly Cell[])[]; hasHeader: boolean; hidden: number }
 
 const RESTING: readonly Mood[] = ['celebrating', 'napping', 'gone']
 
-/** Full sprites if all fit, else a row each. Short of that the done fold, then all who rest; the active never scroll away. */
+/** Full sprites if all fit, else two rows each, else one. Short of that the done fold, then all who rest; the active never scroll away. */
 export const layoutFor = (members: readonly Member[], room: Room): Layout => {
   const { rows } = room
   // The blank row under the header and between sprites: one per agent.
   if (HEADER_ROWS + members.length * (SPRITE_H + GAP) <= rows) return { view: 'full', shown: members }
+  // The blank rows between agents go first, then the one under the header.
+  for (const { lead, gap } of [{ lead: GAP, gap: GAP }, { lead: GAP, gap: 0 }, { lead: 0, gap: 0 }]) {
+    if (HEADER_ROWS + lead + members.length * (DUO_H + gap) - gap <= rows) return { view: 'duo', shown: members, lead, gap }
+  }
   const active = members.filter(m => !RESTING.includes(m.mood))
   if (HEADER_ROWS + members.length <= rows) return { view: 'compact', shown: members, folded: [] }
 
@@ -453,6 +474,80 @@ export const usageFits = (members: readonly Member[], { cols, rows }: Room): boo
   if (rows <= HEADER_ROWS + USAGE_ROWS) return false
   const layout = layoutFor(members, { cols, rows: rows - USAGE_ROWS })
   return layout.view !== 'packed' || layout.hasHeader
+}
+
+export type Frame = { layout: Layout; hasUsage: boolean; hasHeader: boolean; top: number }
+
+/** What the panel draws in this room; `top` is the first agent row. */
+export const frameOf = ({ members }: Crew, usage: Usage, room: Room): Frame => {
+  const hasUsage = usage.windows.length > 0 && usageFits(members, room)
+  const layout = layoutFor(members, hasUsage ? { ...room, rows: room.rows - USAGE_ROWS } : room)
+  const hasHeader = members.length > 0 && (layout.view !== 'packed' || layout.hasHeader)
+  return { layout, hasUsage, hasHeader, top: (hasUsage ? USAGE_ROWS : 0) + (hasHeader ? HEADER_ROWS : 0) }
+}
+
+export type Action = { kind: 'open'; id: string } | { kind: 'back' } | { kind: 'jump' } | { kind: 'sound' }
+/** A part of the panel a click lands on, in cells. */
+export type Target = { x: number; y: number; w: number; h: number; action: Action }
+
+const cellTargets = (cells: readonly Cell[], y: number): Target[] => {
+  let x = 0
+  return cells.map(({ member, text }) => {
+    const target = { x, y, w: text.length, h: 1, action: { kind: 'open' as const, id: member.id } }
+    x += text.length + GAP
+    return target
+  })
+}
+
+/** Where each agent is drawn, in drawing order. The folded line opens the first agent in it. */
+export const agentTargets = ({ layout, top }: Frame, cols: number): Target[] => {
+  if (layout.view === 'packed') return layout.lines.flatMap((cells, i) => cellTargets(cells, top + i))
+  const { h, lead, gap } =
+    layout.view === 'full' ? { h: SPRITE_H, lead: GAP, gap: GAP } : layout.view === 'duo' ? { ...layout, h: DUO_H } : { h: 1, lead: 0, gap: 0 }
+  const rows = [...layout.shown, ...(layout.view === 'compact' ? layout.folded.slice(0, 1) : [])]
+  return rows.map((m, i) => ({ x: 0, y: top + lead + i * (h + gap), w: cols, h, action: { kind: 'open', id: m.id } }))
+}
+
+export const SOUND_LABEL = { on: '♪ on', off: '♪ off' } as const
+
+export const soundLabel = (isOn: boolean): string => SOUND_LABEL[isOn ? 'on' : 'off']
+
+export const soundTarget = (members: readonly Member[], frame: Frame, cols: number, isOn: boolean): Target | null => {
+  const counts = tally(members).map(t => `${t.count} ${t.word}`).join(' · ')
+  const w = soundLabel(isOn).length
+  if (!frame.hasHeader || counts.length + GAP + w > cols) return null
+  return { x: cols - w, y: frame.top - HEADER_ROWS, w, h: 1, action: { kind: 'sound' } }
+}
+
+export const hitAt = (targets: readonly Target[], x: number, y: number): Action | null =>
+  targets.find(t => x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h)?.action ?? null
+
+/** The agent `by` places on, stopping at the ends; the first when none is picked. */
+export const stepTo = (ids: readonly string[], from: string | null, by: number): string | null => {
+  const at = from === null ? -1 : ids.indexOf(from)
+  if (at < 0) return ids[0] ?? null
+  return ids[Math.max(0, Math.min(ids.length - 1, at + by))] ?? null
+}
+
+export const BACK_LABEL = '‹ back'
+export const JUMP_LABEL = '⏎ jump to it'
+
+/** fleet reads a leading dash as an option, and a cleaned or cut name is not the agent's own. */
+export const canJump = ({ id, name, isManaged }: Member): boolean => isManaged && /^[\w.][\w./-]*$/.test(name) && id.startsWith(`${name}\n`)
+
+export type Detail = { others: readonly (readonly Cell[])[]; hidden: number; targets: readonly Target[] }
+
+export const ACTION_GAP = 2
+
+/** One agent opened: the others that need a person stay above it, in as many rows as they take. */
+export const detailOf = (members: readonly Member[], open: Member, room: Room): Detail => {
+  const calling = members.filter(m => m.id !== open.id && needsPerson(m.mood))
+  const strip = calling.length > 0 ? packActive(calling, room) : null
+  const others = strip?.view === 'packed' ? strip.lines : []
+  const y = others.length
+  const targets: Target[] = [...others.flatMap(cellTargets), { x: 0, y, w: BACK_LABEL.length, h: 1, action: { kind: 'back' } }]
+  if (canJump(open)) targets.push({ x: BACK_LABEL.length + ACTION_GAP, y, w: JUMP_LABEL.length, h: 1, action: { kind: 'jump' } })
+  return { others, hidden: strip?.view === 'packed' ? strip.hidden : 0, targets }
 }
 
 export const moreLabel = (hidden: number): string => `+${hidden} more`
@@ -503,15 +598,26 @@ export const foldedLine = (folded: readonly Member[], cols: number): string => {
   return named.length <= cols ? named : counts
 }
 
+const MIN_REPO = 6
+
+/** The name comes first: a narrow card gives up the repo, the time, then the state's word but not its sign. */
+export const titleFit = ({ name, repo, elapsed, mood }: Member, width: number): { hasTime: boolean; hasWord: boolean; hasRepo: boolean } => {
+  const left = width - name.length - GAP - STATE_GLYPH[mood].length - (needsPerson(mood) ? 2 : 0)
+  const hasTime = elapsed !== '' && left >= elapsed.length + GAP
+  return { hasTime, hasWord: left >= 0, hasRepo: repo !== '' && (hasTime || elapsed === '') && left - (hasTime ? elapsed.length + GAP : 0) >= Math.min(repo.length + 2, MIN_REPO) }
+}
+
 const GLYPH_W = 1
 const STATE_W = 11
 const MIN_BAR = 4
 const WIDE_BAR = 8
 const MIN_NOTE = 12
 
-export type CompactColumns = { nameW: number; stateW: number; hasWord: boolean; barW: number }
+export const timeText = ({ elapsed, left }: Member): string => [elapsed, left].filter(Boolean).join(' · ')
 
-/** Names come first: a narrow pane gives up the note, then the state word, then the bar. */
+export type CompactColumns = { nameW: number; stateW: number; hasWord: boolean; barW: number; countW: number; timeW: number }
+
+/** Names come first: a narrow pane gives up the times, then the note, then the state word, then the bar. */
 export const compactColumns = (members: readonly Member[], cols: number): CompactColumns => {
   const longest = Math.max(1, ...members.map(m => m.name.length))
   const nameW = Math.max(1, Math.min(longest, cols - MINI_W - GAP - GAP - GLYPH_W))
@@ -522,24 +628,16 @@ export const compactColumns = (members: readonly Member[], cols: number): Compac
   const stateW = hasWord ? STATE_W : GLYPH_W
   const spare = left - GAP - stateW
   const barW = spare >= progress(WIDE_BAR) + GAP + MIN_NOTE ? WIDE_BAR : spare >= progress(MIN_BAR) ? MIN_BAR : 0
-  return { nameW, stateW, hasWord, barW }
+  const noteW = spare - (countW ? progress(barW) : 0) - GAP
+  const longestTime = Math.max(0, ...members.map(m => timeText(m).length))
+  const timeW = longestTime > 0 && noteW - GAP - longestTime >= MIN_NOTE ? longestTime : 0
+  return { nameW, stateW, hasWord, barW, countW, timeW }
 }
 
-const MINUTE_MS = 60_000
-const DAY_MS = 24 * 60 * MINUTE_MS
-const STALE_MS = 5 * MINUTE_MS
 const WINDOWS = [
   ['five_hour', '5h'],
   ['seven_day', 'week'],
 ] as const
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
-
-const clockTime = (ms: number): string => {
-  const at = new Date(Math.round(ms / MINUTE_MS) * MINUTE_MS)
-  const minutes = at.getMinutes()
-  return `${at.getHours() % 12 || 12}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}${at.getHours() < 12 ? 'am' : 'pm'}`
-}
-
 const resetWord = (at: number, now: number): string => {
   if (Number.isNaN(at)) return ''
   return at - now < DAY_MS ? clockTime(at) : (WEEKDAYS[new Date(at).getDay()] ?? '')
@@ -555,8 +653,8 @@ export const usageOf = (limits: readonly SessionRateLimit[], readAt: number | nu
     if (at <= now) return []
     return [{ label, percent: Math.floor(limit.percentUsed), reset: resetWord(at, now) }]
   })
-  const isStale = windows.length > 0 && readAt !== null && now - readAt >= STALE_MS
-  return { windows, asOf: isStale ? clockTime(readAt) : '' }
+  const isStale = windows.length > 0 && readAt !== null && now - readAt >= FRESH_MS
+  return { windows, asOf: isStale ? clockTime(readAt) : '', forecast: forecastOf(limits, readAt, now) }
 }
 
 const REPORT_LINES = [
@@ -585,34 +683,40 @@ export const parseUsageReport = (report: string, now: number): SessionRateLimit[
     return [{ kind, percentUsed: Number(found[1]), ...(resetsAt && { resetsAt }) }]
   })
 
-export type UsagePart = { text: string; percent: number | null }
+export type UsagePart = { text: string; percent: number | null; isBar?: true; isTight?: boolean }
 
-const USAGE_STYLES = [
-  { bar: 10, word: 'resets ' },
-  { bar: 6, word: 'resets ' },
-  { bar: 4, word: '' },
-  { bar: 0, word: '' },
-] as const
+type UsageStyle = { bar: number; word: string; forecast: 'text' | 'short' | null }
+const USAGE_STYLES: readonly UsageStyle[] = [
+  { bar: 10, word: 'resets ', forecast: 'text' },
+  { bar: 6, word: 'resets ', forecast: 'text' },
+  { bar: 6, word: '', forecast: 'text' },
+  { bar: 4, word: '', forecast: 'text' },
+  { bar: 6, word: '', forecast: 'short' },
+  { bar: 4, word: '', forecast: 'short' },
+  { bar: 0, word: '', forecast: 'short' },
+  { bar: 0, word: '', forecast: null },
+]
 const USAGE_GAP = '   '
 
-const usageParts = ({ windows, asOf }: Usage, { bar, word }: (typeof USAGE_STYLES)[number]): UsagePart[] => [
+const usageParts = ({ windows, asOf, forecast }: Usage, style: UsageStyle): UsagePart[] => [
   ...windows.flatMap(({ label, percent, reset }, i) => [
     { text: `${i > 0 ? USAGE_GAP : ''}${label} `, percent: null },
-    { text: `${bar ? `${stepBar({ done: Math.min(100, percent), total: 100, note: '' }, bar)} ` : ''}${percent}%`, percent },
-    { text: reset ? ` · ${word}${reset}` : '', percent: null },
+    { text: stepBar({ done: Math.min(100, percent), total: 100, note: '' }, style.bar), percent, isBar: true as const },
+    { text: `${style.bar ? ' ' : ''}${percent}%`, percent },
+    { text: reset ? ` · ${style.word}${reset}` : '', percent: null },
   ]),
   { text: asOf ? `${USAGE_GAP}as of ${asOf}` : '', percent: null },
+  { text: forecast && style.forecast ? `${USAGE_GAP}${forecast[style.forecast]}` : '', percent: null, isTight: forecast?.isTight === true },
 ]
 
-/** The widest style that fits: the bars shrink, then the word goes, then the bars. */
+/** The widest style that fits: the bars shrink, then the words go, then the bars, then the forecast. */
 export const usageLine = (usage: Usage, cols: number): UsagePart[] => {
   const styles = USAGE_STYLES.map(style => usageParts(usage, style).filter(part => part.text))
   return styles.find(parts => parts.reduce((w, part) => w + part.text.length, 0) <= cols) ?? styles.at(-1) ?? []
 }
 
 // `fleet` is a shell alias, not on PATH, and $.process.run has no shell.
-export const fleetArgv = (option: string, env: { home: string; dotfiles: string }): string[] => {
+export const fleetScript = (option: string, env: { home: string; dotfiles: string }): string => {
   const configured = option.trim().replace(/^~(?=\/)/, env.home)
-  const script = configured || (env.dotfiles ? `${env.dotfiles}/scripts/fleet.sh` : `${env.home}/projects/dotfiles/scripts/fleet.sh`)
-  return [script, 'ls', '--json']
+  return configured || (env.dotfiles ? `${env.dotfiles}/scripts/fleet.sh` : `${env.home}/projects/dotfiles/scripts/fleet.sh`)
 }
