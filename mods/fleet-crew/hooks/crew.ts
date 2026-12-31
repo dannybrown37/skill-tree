@@ -1,5 +1,6 @@
 import type { SessionRateLimit } from 'claude-code'
 
+import { DAY_MS, FRESH_MS, WEEKDAYS, clockTime, forecastOf } from './pace'
 import type { Crew, Member, Mood, Steps, Usage } from '../types'
 
 export const SPRITE_W = 8
@@ -10,6 +11,7 @@ const BODY_W = 6
 const MAX_MEMBERS = 40
 const MAX_BRIEF = 120
 const MAX_NOTE = 80
+const MAX_MESSAGE = 1500
 const MAX_TOTAL = 999
 
 type Frame = readonly [string, string, string]
@@ -377,14 +379,23 @@ const memberOf = (row: unknown): Member | null => {
   if (!isRecord(row) || typeof row.name !== 'string' || typeof row.state !== 'string') return null
   const repo = repoFromCwd(typeof row.cwd === 'string' ? row.cwd : '')
   const steps = parseSteps(row.steps)
+  const cwd = typeof row.cwd === 'string' ? row.cwd : ''
+  const message = typeof row.message === 'string' ? row.message : ''
   return {
+    // include=all can list two sessions under one name.
+    id: `${row.name}\n${cwd}`,
     name: clean(row.name, 60),
     repo: clean(repo, 60),
+    cwd: clean(cwd, 300),
     character: characterFor(repo).id,
     state: clean(row.state, 20),
     mood: moodFor(row.state, steps),
-    brief: clean(typeof row.message === 'string' ? row.message : '', MAX_BRIEF),
+    brief: clean(message, MAX_BRIEF),
+    message: clean(message, MAX_MESSAGE),
     steps,
+    elapsed: '',
+    left: '',
+    since: '',
   }
 }
 
@@ -516,9 +527,11 @@ const MIN_BAR = 4
 const WIDE_BAR = 8
 const MIN_NOTE = 12
 
-export type CompactColumns = { nameW: number; stateW: number; hasWord: boolean; barW: number; countW: number }
+export const timeText = ({ elapsed, left }: Member): string => [elapsed, left].filter(Boolean).join(' · ')
 
-/** Names come first: a narrow pane gives up the note, then the state word, then the bar. */
+export type CompactColumns = { nameW: number; stateW: number; hasWord: boolean; barW: number; countW: number; timeW: number }
+
+/** Names come first: a narrow pane gives up the times, then the note, then the state word, then the bar. */
 export const compactColumns = (members: readonly Member[], cols: number): CompactColumns => {
   const longest = Math.max(1, ...members.map(m => m.name.length))
   const nameW = Math.max(1, Math.min(longest, cols - MINI_W - GAP - GAP - GLYPH_W))
@@ -529,24 +542,16 @@ export const compactColumns = (members: readonly Member[], cols: number): Compac
   const stateW = hasWord ? STATE_W : GLYPH_W
   const spare = left - GAP - stateW
   const barW = spare >= progress(WIDE_BAR) + GAP + MIN_NOTE ? WIDE_BAR : spare >= progress(MIN_BAR) ? MIN_BAR : 0
-  return { nameW, stateW, hasWord, barW, countW }
+  const noteW = spare - (countW ? progress(barW) : 0) - GAP
+  const longestTime = Math.max(0, ...members.map(m => timeText(m).length))
+  const timeW = longestTime > 0 && noteW - GAP - longestTime >= MIN_NOTE ? longestTime : 0
+  return { nameW, stateW, hasWord, barW, countW, timeW }
 }
 
-const MINUTE_MS = 60_000
-const DAY_MS = 24 * 60 * MINUTE_MS
-const STALE_MS = 5 * MINUTE_MS
 const WINDOWS = [
   ['five_hour', '5h'],
   ['seven_day', 'week'],
 ] as const
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
-
-const clockTime = (ms: number): string => {
-  const at = new Date(Math.round(ms / MINUTE_MS) * MINUTE_MS)
-  const minutes = at.getMinutes()
-  return `${at.getHours() % 12 || 12}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}${at.getHours() < 12 ? 'am' : 'pm'}`
-}
-
 const resetWord = (at: number, now: number): string => {
   if (Number.isNaN(at)) return ''
   return at - now < DAY_MS ? clockTime(at) : (WEEKDAYS[new Date(at).getDay()] ?? '')
@@ -562,8 +567,8 @@ export const usageOf = (limits: readonly SessionRateLimit[], readAt: number | nu
     if (at <= now) return []
     return [{ label, percent: Math.floor(limit.percentUsed), reset: resetWord(at, now) }]
   })
-  const isStale = windows.length > 0 && readAt !== null && now - readAt >= STALE_MS
-  return { windows, asOf: isStale ? clockTime(readAt) : '' }
+  const isStale = windows.length > 0 && readAt !== null && now - readAt >= FRESH_MS
+  return { windows, asOf: isStale ? clockTime(readAt) : '', forecast: forecastOf(limits, readAt, now) }
 }
 
 const REPORT_LINES = [
@@ -592,27 +597,33 @@ export const parseUsageReport = (report: string, now: number): SessionRateLimit[
     return [{ kind, percentUsed: Number(found[1]), ...(resetsAt && { resetsAt }) }]
   })
 
-export type UsagePart = { text: string; percent: number | null; isBar?: true }
+export type UsagePart = { text: string; percent: number | null; isBar?: true; isTight?: boolean }
 
-const USAGE_STYLES = [
-  { bar: 10, word: 'resets ' },
-  { bar: 6, word: 'resets ' },
-  { bar: 4, word: '' },
-  { bar: 0, word: '' },
-] as const
+type UsageStyle = { bar: number; word: string; forecast: 'text' | 'short' | null }
+const USAGE_STYLES: readonly UsageStyle[] = [
+  { bar: 10, word: 'resets ', forecast: 'text' },
+  { bar: 6, word: 'resets ', forecast: 'text' },
+  { bar: 6, word: '', forecast: 'text' },
+  { bar: 4, word: '', forecast: 'text' },
+  { bar: 6, word: '', forecast: 'short' },
+  { bar: 4, word: '', forecast: 'short' },
+  { bar: 0, word: '', forecast: 'short' },
+  { bar: 0, word: '', forecast: null },
+]
 const USAGE_GAP = '   '
 
-const usageParts = ({ windows, asOf }: Usage, { bar, word }: (typeof USAGE_STYLES)[number]): UsagePart[] => [
+const usageParts = ({ windows, asOf, forecast }: Usage, style: UsageStyle): UsagePart[] => [
   ...windows.flatMap(({ label, percent, reset }, i) => [
     { text: `${i > 0 ? USAGE_GAP : ''}${label} `, percent: null },
-    { text: stepBar({ done: Math.min(100, percent), total: 100, note: '' }, bar), percent, isBar: true as const },
-    { text: `${bar ? ' ' : ''}${percent}%`, percent },
-    { text: reset ? ` · ${word}${reset}` : '', percent: null },
+    { text: stepBar({ done: Math.min(100, percent), total: 100, note: '' }, style.bar), percent, isBar: true as const },
+    { text: `${style.bar ? ' ' : ''}${percent}%`, percent },
+    { text: reset ? ` · ${style.word}${reset}` : '', percent: null },
   ]),
   { text: asOf ? `${USAGE_GAP}as of ${asOf}` : '', percent: null },
+  { text: forecast && style.forecast ? `${USAGE_GAP}${forecast[style.forecast]}` : '', percent: null, isTight: forecast?.isTight === true },
 ]
 
-/** The widest style that fits: the bars shrink, then the word goes, then the bars. */
+/** The widest style that fits: the bars shrink, then the words go, then the bars, then the forecast. */
 export const usageLine = (usage: Usage, cols: number): UsagePart[] => {
   const styles = USAGE_STYLES.map(style => usageParts(usage, style).filter(part => part.text))
   return styles.find(parts => parts.reduce((w, part) => w + part.text.length, 0) <= cols) ?? styles.at(-1) ?? []

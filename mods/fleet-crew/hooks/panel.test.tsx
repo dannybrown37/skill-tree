@@ -32,7 +32,7 @@ const ROWS = [
   },
 ]
 
-type World = { placement?: string | undefined; runs: string[][]; checks: string[][]; report: string; out: { stdout: string; exitCode: number; stderr: string }; panes: string[]; slowPanes?: boolean }
+type World = { madeAt?: number;  placement?: string | undefined; runs: string[][]; checks: string[][]; report: string; out: { stdout: string; exitCode: number; stderr: string }; panes: string[]; slowPanes?: boolean }
 
 async function boot($: Engine, on: On, world: World) {
   const clock = mock.clock(on, { now: 0 })
@@ -62,6 +62,10 @@ async function boot($: Engine, on: On, world: World) {
     }
     world.runs.push([...e.argv])
     return { value: { ...world.out, isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('fs.stat', (_$, e) => {
+    if (world.madeAt === undefined || !e.path.endsWith('/.git')) throw new Error('fs.stat failed: ENOENT')
+    return { value: { kind: 'file', size: 1, mtimeMs: world.madeAt, isLink: false, version: '1' } } as never
   })
   on('session.start', (_$, e) => ({ cwd: e.cwd }) as never)
   await $.session.start({ source: 'startup', cwd: '/', surface: 'terminal', isInteractive: true } as never)
@@ -253,6 +257,34 @@ test('unchanged fleet output writes nothing; changed output redraws', async ($, 
   await ui.unmount()
 })
 
+test('times: from the worktree, then left at the pace of the steps', async ($, on) => {
+  const world = { ...fresh(), madeAt: 0 }
+  const clock = await boot($, on, world)
+  await clock.advance(30 * 60_000)
+  await $.command.run({ command: 'crew', args: '' } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const scope = { in: 'stage' }
+  expect(await ui.find({ type: 'Text', text: /^30m$/, ...scope })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /3\/5 · ≈ 20m left/, ...scope })).toBeDefined()
+  world.out = { ...world.out, stdout: JSON.stringify([{ ...ROWS[0], steps: { done: 4, total: 5, note: 'track gen' } }]) }
+  await clock.advance(3000)
+  expect(await ui.find({ type: 'Text', text: /4\/5 · ≈ 8m left/, ...scope })).toBeDefined()
+  await clock.advance(4 * 60_000)
+  expect(await ui.find({ type: 'Text', text: /4\/5 · ≈ 4m left/, ...scope })).toBeDefined()
+  await ui.unmount()
+})
+
+test('without a worktree the time counts from first sight, and no time left is guessed', async ($, on) => {
+  const world = fresh()
+  const clock = await boot($, on, world)
+  await $.command.run({ command: 'crew', args: '' } as never)
+  await clock.advance(5 * 60_000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: '5m+', in: 'stage' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /left/, in: 'stage' })).toBeUndefined()
+  await ui.unmount()
+})
+
 test('a fleet failure shows as a line, not a crash', async ($, on) => {
   const world = fresh()
   world.out = { stdout: '', exitCode: 1, stderr: 'fleet: error: tmux not running\n' }
@@ -304,6 +336,21 @@ test('the top line shows the 5-hour and weekly limits, and goes when there is no
   rateLimits = []
   await clock.advance(3000)
   expect(await ui.find({ type: 'Text', text: /resets/, in: 'stage' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the limit forecast stands beside fresh figures and goes with old ones', async ($, on) => {
+  const world = fresh()
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: LIMITS } }) as never)
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  const clock = await boot($, on, world)
+  await $.session.measure(measured(LIMITS))
+  await $.command.run({ command: 'crew', args: '' } as never)
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 100 }, surface: 'terminal' })
+  const forecast = () => ui.find({ type: 'Text', text: /5h full in ≈ 45m/, in: 'stage' })
+  expect(await forecast()).toBeDefined()
+  await clock.advance(6 * 60_000)
+  expect(await forecast()).toBeUndefined()
   await ui.unmount()
 })
 

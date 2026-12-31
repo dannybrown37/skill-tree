@@ -16,6 +16,7 @@ import {
   quipFor,
   stepBar,
   tally,
+  timeText,
   usageFits,
   usageLine,
 } from './crew'
@@ -64,6 +65,8 @@ const nowText = ({ Text }: Els, m: Member) => (
   </Text>
 )
 
+const stepsText = (m: Member, { done, total }: Steps): string => `${done}/${total}${m.left ? ` · ${m.left}` : ''}`
+
 const titleRow = (els: Els, m: Member) => {
   const { Box, Text } = els
   return (
@@ -73,6 +76,9 @@ const titleRow = (els: Els, m: Member) => {
           {nameText(els, m)}
           <Text dimColor>{m.repo ? `  ${m.repo}` : ''}</Text>
         </Text>
+      </Box>
+      <Box flexShrink={0}>
+        <Text dimColor>{m.elapsed}</Text>
       </Box>
       <Box flexShrink={0}>{stateText(els, m, STATE_GLYPH[m.mood])}</Box>
     </Box>
@@ -99,7 +105,7 @@ const spriteRow = (els: Els, m: Member, i: number, tick: number, cols: number) =
         <Text wrap="truncate-end">
           {m.steps ? barText(els, m, m.steps, barW) : null}
           <Text dimColor>
-            {m.steps ? ` ${m.steps.done}/${m.steps.total} · ` : ''}
+            {m.steps ? ` ${stepsText(m, m.steps)} · ` : ''}
             <Text italic>{quip}</Text>
           </Text>
         </Text>
@@ -126,7 +132,7 @@ const duoRow = (els: Els, m: Member, i: number, tick: number, gap: number) => {
             {nowText(els, m)}
           </Box>
           <Box flexShrink={0}>
-            <Text dimColor>{m.steps ? `${m.steps.done}/${m.steps.total}` : ''}</Text>
+            <Text dimColor>{m.steps ? stepsText(m, m.steps) : ''}</Text>
           </Box>
         </Box>
       </Box>
@@ -166,6 +172,11 @@ const compactRow = (els: Els, m: Member, i: number, tick: number, width: Compact
       <Box flexGrow={1} flexShrink={1}>
         {nowText(els, m)}
       </Box>
+      {width.timeW ? (
+        <Box flexShrink={0}>
+          <Text dimColor>{timeText(m).padStart(width.timeW)}</Text>
+        </Box>
+      ) : null}
     </Box>
   )
 }
@@ -209,12 +220,12 @@ const usageColor = (percent: number): string => (percent >= 90 ? ERROR : percent
 
 const usageRow = ({ Text }: Els, usage: Usage, cols: number) => (
   <Text wrap="truncate-end">
-    {usageLine(usage, cols).map(({ text, percent, isBar }, i) => (
+    {usageLine(usage, cols).map(({ text, percent, isBar, isTight }, i) => (
       <Text
         key={String(i)}
-        color={percent === null ? undefined : usageColor(percent)}
+        color={isTight ? WAITING : percent === null ? undefined : usageColor(percent)}
         backgroundColor={isBar ? TRACK : undefined}
-        dimColor={percent === null}
+        dimColor={percent === null && !isTight}
       >
         {text}
       </Text>

@@ -4,17 +4,22 @@ import type { CommandPresentation, EngineInterface, Register, Timer } from 'clau
 import { fleetArgv, parseFleet, parseUsageReport, usageOf } from './crew'
 import type { Include } from './crew'
 import { crewTree } from './draw'
+import { trackNext, withTimes, worktreeOf } from './pace'
+import type { Track } from './pace'
+import type { Crew, Member } from '../types'
 
 const PANE = 'fleet-crew'
 const TITLE = 'Fleet crew'
 const POLL_MS = 3000
+// Longer apart than this and a change may be old news.
+const WATCH_MS = 3 * POLL_MS
 const DOCK_COLUMNS = 110
 const CHECK_MS = 60_000
 const RETRY_MS = 10 * CHECK_MS
 const USAGE_ARGV = ['claude', '-p', '/usage', '--safe-mode', '--no-session-persistence']
-const crew = atom({ plugin: 'fleet-crew', key: 'crew' } as const, { members: [], error: '' }, { shape: 'crew-1' })
+const crew = atom({ plugin: 'fleet-crew', key: 'crew' } as const, { members: [], error: '' }, { shape: 'crew-2' })
 
-const usage = atom({ plugin: 'fleet-crew', key: 'usage' } as const, { windows: [], asOf: '' }, { shape: 'usage-1' })
+const usage = atom({ plugin: 'fleet-crew', key: 'usage' } as const, { windows: [], asOf: '', forecast: null }, { shape: 'usage-2' })
 // In state, not module scope: a reload must not make an old reading look fresh.
 const usageReadAt = atom({ plugin: 'fleet-crew', key: 'usageReadAt' } as const, null, { shape: 'usageReadAt-1' })
 const usageCheck = atom({ plugin: 'fleet-crew', key: 'usageCheck' } as const, null, { shape: 'usageCheck-1' })
@@ -22,7 +27,9 @@ const usageCheck = atom({ plugin: 'fleet-crew', key: 'usageCheck' } as const, nu
 type Config = { include: Include; fleetCommand: string }
 
 // Module scope is fine: a reload starts it over and the next poll refills it.
-let lastOut = ''
+let lastCrew = ''
+let tracks = new Map<string, Track>()
+let lookedAt = 0
 let inFlight: Promise<void> | null = null
 let timer: Timer | null = null
 let nextCheckAt = 0
@@ -73,8 +80,31 @@ async function checkUsage($: EngineInterface): Promise<void> {
   }
 }
 
+// fleet does not say when an agent started. Git writes the worktree's `.git`
+// file once, as `fleet new` makes it, so its age is the agent's.
+async function madeAt($: EngineInterface, cwd: string): Promise<number | null> {
+  const root = worktreeOf(cwd)
+  if (root === null) return null
+  const stat = await $.fs.stat(`${root}/.git`).catch(() => null)
+  return stat?.kind === 'file' ? stat.mtimeMs : null
+}
+
+async function timed($: EngineInterface, members: readonly Member[], now: number, isWatching: boolean): Promise<Member[]> {
+  const next = new Map<string, Track>()
+  const shown = await Promise.all(
+    members.map(async m => {
+      const prev = tracks.get(m.id)
+      const track = trackNext(prev, m, now, prev ? null : await madeAt($, m.cwd), isWatching)
+      next.set(m.id, track)
+      return withTimes(m, track, now)
+    }),
+  )
+  tracks = next
+  return shown
+}
+
 // Runs fleet only while the pane is open, and writes state only when its
-// output changed, so an idle crew redraws nothing.
+// what it shows changed, so an idle crew redraws nothing.
 async function pollOnce($: EngineInterface, config: Config, force: boolean): Promise<void> {
   if (!force && !(await $.ui.panes()).some(p => p.id === PANE)) return
   await refreshUsage($).catch(() => undefined)
@@ -89,13 +119,19 @@ async function pollOnce($: EngineInterface, config: Config, force: boolean): Pro
     stdout: '',
     stderr: err instanceof Error ? err.message : String(err),
   }))
-  const out = ran.exitCode === 0 ? ran.stdout : `\0${ran.stderr}`
-  if (out === lastOut) return
-  lastOut = out
-  const next =
+  const next: Crew =
     ran.exitCode === 0
       ? parseFleet(ran.stdout, config.include)
       : { members: [], error: (ran.stderr.trim().split('\n')[0] ?? '').slice(0, 120) || `exit ${ran.exitCode}` }
+  if (!next.error) {
+    const now = await $.clock.now()
+    const isWatching = !force && now - lookedAt <= WATCH_MS
+    next.members = await timed($, next.members, now, isWatching)
+    lookedAt = now
+  }
+  const drawn = JSON.stringify(next)
+  if (drawn === lastCrew) return
+  lastCrew = drawn
   await update($, crew, () => next)
 }
 
@@ -125,7 +161,7 @@ export const register: Register = (on, options) => {
     await $.command.register({ name: 'crew', description: 'Show or hide the fleet crew panel: your fleet agents as animated characters' })
     // session.start comes again on /clear and resume in the same module:
     // one timer, and the next poll writes even if fleet's output is unchanged.
-    lastOut = ''
+    lastCrew = ''
     nextCheckAt = 0
     timer?.cancel()
     timer = $.clock.every(POLL_MS, () => void poll($, config, false).catch(() => undefined))

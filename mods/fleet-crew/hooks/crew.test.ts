@@ -189,13 +189,19 @@ describe('parseFleet', () => {
     expect(parseFleet(JSON.stringify([row]), 'managed')).toEqual({
       members: [
         {
+          id: `bike-endless\n${row.cwd}`,
           name: 'bike-endless',
           repo: 'the-letter-station',
+          cwd: row.cwd,
           character: 'biker',
           state: 'working',
           mood: 'busy',
           brief: 'Make the bike ride endless',
+          message: 'Make the bike ride endless',
           steps: { done: 1, total: 4, note: 'track gen' },
+          elapsed: '',
+          left: '',
+          since: '',
         },
       ],
       error: '',
@@ -322,13 +328,19 @@ test('control characters in fleet output never reach a Text', () => {
 })
 
 const member = (name: string, mood: Mood, steps: Member['steps'] = null): Member => ({
+  id: name,
   name,
   repo: '',
+  cwd: '',
   character: 'crab',
   state: '',
   mood,
   brief: '',
+  message: '',
   steps,
+  elapsed: '',
+  left: '',
+  since: '',
 })
 const crewOf = (moods: Partial<Record<Mood, number>>): Member[] =>
   Object.entries(moods).flatMap(([mood, n]) => Array.from({ length: n }, (_, i) => member(`${mood}-${i}`, mood as Mood)))
@@ -468,17 +480,23 @@ describe('foldedLine', () => {
 describe('compactColumns', () => {
   const crew = [member('reader-drop-favorite', 'busy', { done: 2, total: 12, note: 'x' }), member('tarn', 'napping')]
   const cases: [string, number, ReturnType<typeof compactColumns>][] = [
-    ['wide: name, state word, long bar', 80, { nameW: 20, stateW: 11, hasWord: true, barW: 8, countW: 4 }],
-    ['medium: the bar shrinks first', 52, { nameW: 20, stateW: 11, hasWord: true, barW: 4, countW: 4 }],
-    ['narrow: the state is its glyph', 40, { nameW: 20, stateW: 1, hasWord: false, barW: 4, countW: 4 }],
-    ['narrower: just the count', 36, { nameW: 20, stateW: 1, hasWord: false, barW: 0, countW: 4 }],
-    ['a name wider than the pane stops at its edge', 20, { nameW: 10, stateW: 1, hasWord: false, barW: 0, countW: 4 }],
+    ['wide: name, state word, long bar', 80, { nameW: 20, stateW: 11, hasWord: true, barW: 8, countW: 4, timeW: 0 }],
+    ['medium: the bar shrinks first', 52, { nameW: 20, stateW: 11, hasWord: true, barW: 4, countW: 4, timeW: 0 }],
+    ['narrow: the state is its glyph', 40, { nameW: 20, stateW: 1, hasWord: false, barW: 4, countW: 4, timeW: 0 }],
+    ['narrower: just the count', 36, { nameW: 20, stateW: 1, hasWord: false, barW: 0, countW: 4, timeW: 0 }],
+    ['a name wider than the pane stops at its edge', 20, { nameW: 10, stateW: 1, hasWord: false, barW: 0, countW: 4, timeW: 0 }],
   ]
   for (const [name, cols, want] of cases) {
     test(name, () => {
       expect(compactColumns(crew, cols)).toEqual(want)
     })
   }
+
+  test('the times show only when the note keeps its room', () => {
+    const timed = crew.map(m => ({ ...m, elapsed: '1h 05m', left: '≈ 8m left' }))
+    expect(compactColumns(timed, 100).timeW).toBe(18)
+    expect(compactColumns(timed, 60).timeW).toBe(0)
+  })
 })
 
 describe('mini characters', () => {
@@ -541,7 +559,7 @@ describe('usageOf', () => {
   ]
   for (const [name, at, reset] of resets) {
     test(`reset ${name}: ${reset}`, () => {
-      expect(usageOf([limit('five_hour', 72, at)], now, now)).toEqual({ windows: [{ label: '5h', percent: 72, reset }], asOf: '' })
+      expect(usageOf([limit('five_hour', 72, at)], now, now)).toMatchObject({ windows: [{ label: '5h', percent: 72, reset }], asOf: '' })
     })
   }
 
@@ -554,7 +572,7 @@ describe('usageOf', () => {
   })
 
   test('no reading is no windows', () => {
-    expect(usageOf([], now, now)).toEqual({ windows: [], asOf: '' })
+    expect(usageOf([], now, now)).toEqual({ windows: [], asOf: '', forecast: null })
   })
 
   test('no usable reset time keeps the percentage', () => {
@@ -592,15 +610,22 @@ describe('usageLine', () => {
       { label: 'week', percent: 41, reset: 'Thu' },
     ],
     asOf: '',
+    forecast: null,
   }
+  const lasts = { text: 'lasts until the reset at this pace', short: 'lasts', isTight: false }
   const cases: [string, Usage, number, string][] = [
     ['wide', usage, 80, '5h ███████▎   72% · resets 7pm   week ████▏      41% · resets Thu'],
     ['the bars shrink first', usage, 60, '5h ████▍  72% · resets 7pm   week ██▌    41% · resets Thu'],
-    ['then the word', usage, 45, '5h ██▉  72% · 7pm   week █▋   41% · Thu'],
+    ['then the word', usage, 45, '5h ████▍  72% · 7pm   week ██▌    41% · Thu'],
+    ['then more of the bars', usage, 40, '5h ██▉  72% · 7pm   week █▋   41% · Thu'],
     ['then the bars go', usage, 36, '5h 72% · 7pm   week 41% · Thu'],
     ['stale', { ...usage, asOf: '2:25pm' }, 90, '5h ███████▎   72% · resets 7pm   week ████▏      41% · resets Thu   as of 2:25pm'],
     ['no reset time', { ...usage, windows: [{ label: '5h', percent: 100, reset: '' }] }, 80, '5h ██████████ 100%'],
-    ['no data', { windows: [], asOf: '' }, 80, ''],
+    ['no data', { windows: [], asOf: '', forecast: null }, 80, ''],
+    ['a forecast', { ...usage, forecast: lasts }, 110, '5h ███████▎   72% · resets 7pm   week ████▏      41% · resets Thu   lasts until the reset at this pace'],
+    ['narrower: a short one', { ...usage, forecast: lasts }, 66, '5h ████▍  72% · 7pm   week ██▌    41% · Thu   lasts'],
+    ['narrower still: the forecast outlives the bars', { ...usage, forecast: lasts }, 40, '5h 72% · 7pm   week 41% · Thu   lasts'],
+    ['and goes last', { ...usage, forecast: lasts }, 34, '5h 72% · 7pm   week 41% · Thu'],
   ]
   for (const [name, value, cols, want] of cases) {
     test(name, () => {
