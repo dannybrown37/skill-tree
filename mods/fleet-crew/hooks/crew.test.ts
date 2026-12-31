@@ -10,7 +10,7 @@ import {
   colorFor,
   compactColumns,
   agentTargets,
-  canJump,
+  isFleetSafe,
   detailOf,
   fleetScript,
   foldedLine,
@@ -745,7 +745,7 @@ describe('stepTo', () => {
   test('nobody aboard', () => expect(stepTo([], null, 1)).toBeNull())
 })
 
-describe('canJump', () => {
+describe('isFleetSafe', () => {
   const cases: [string, string, boolean][] = [
     ['map-tiles', 'map-tiles', true],
     ['v1.2_x', 'v1.2_x', true],
@@ -757,11 +757,11 @@ describe('canJump', () => {
     ['', '', false],
   ]
   for (const [name, raw, want] of cases) {
-    test(`${raw || '(none)'} shown as ${name || '(none)'}`, () => expect(canJump({ ...member(name, 'busy'), id: `${raw}\n/p` })).toBe(want))
+    test(`${raw || '(none)'} shown as ${name || '(none)'}`, () => expect(isFleetSafe({ ...member(name, 'busy'), id: `${raw}\n/p` })).toBe(want))
   }
 })
 
-test('an agent fleet did not start cannot be jumped to', () => expect(canJump({ ...member('a', 'busy'), id: 'a\n/p', isManaged: false })).toBe(false))
+test('an agent fleet did not start cannot be jumped to', () => expect(isFleetSafe({ ...member('a', 'busy'), id: 'a\n/p', isManaged: false })).toBe(false))
 
 describe('detailOf', () => {
   test('every other agent that needs a person is drawn or counted, at any width', () => {

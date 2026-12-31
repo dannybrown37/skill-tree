@@ -1,6 +1,6 @@
 {
   "name": "fleet-crew",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Your fleet agents as a crew of animated characters in a panel (/crew): who's busy, who's napping, who needs you.",
   "author": { "name": "Danny Brown" },
   "types": "./types/index.d.ts",
@@ -17,6 +17,12 @@
       "title": "fleet script",
       "description": "Path to fleet.sh; empty uses $DOTFILES_DIR/scripts/fleet.sh, then ~/projects/dotfiles/scripts/fleet.sh",
       "default": ""
+    },
+    "tidyOnClear": {
+      "type": "boolean",
+      "title": "Tidy the crew on /clear",
+      "description": "/clear runs `fleet rm` on finished, idle and gone agents; worktrees and branches are kept",
+      "default": true
     }
   },
   "license": "MIT"

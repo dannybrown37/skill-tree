@@ -88,7 +88,7 @@ in this marketplace, each pinned to a reviewed commit — bumping a `sha` in
 `fleet-crew` ([mods/fleet-crew](mods/fleet-crew/README.md)): `/crew` opens a panel where each
 [fleet](https://github.com/dannybrown37/dotfiles/blob/main/docs/fleet.md) agent is a little
 animated character picked by its repo, with its steps, time so far and time left. Click one to open it;
-a sound says when one needs you.
+a sound says when one needs you. `/clear` sends finished and idle agents home (worktrees and branches stay).
 
 | Mod | Upstream | What it does |
 | --- | --- | --- |

@@ -8,7 +8,7 @@ import {
   MINI_W,
   SPRITE_W,
   STATE_GLYPH,
-  canJump,
+  isFleetSafe,
   colorFor,
   compactColumns,
   detailOf,
@@ -267,7 +267,7 @@ export const detailTree = (els: Els, crew: Crew, m: Member, tick: number, { cols
       <Text wrap="truncate-end">
         <Text>{BACK_LABEL}</Text>
         <Text>{' '.repeat(ACTION_GAP)}</Text>
-        {canJump(m) ? <Text bold>{JUMP_LABEL}</Text> : <Text dimColor>fleet can't open this one</Text>}
+        {isFleetSafe(m) ? <Text bold>{JUMP_LABEL}</Text> : <Text dimColor>fleet can't open this one</Text>}
         <Text dimColor>{'  ↑↓ next'}</Text>
       </Text>
       {rows >= CARD_ROWS ? spriteRow(els, m, 0, tick, cols, null) : titleRow(els, m, cols, null)}

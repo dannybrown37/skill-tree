@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { CommandPresentation, EngineInterface, Register, Timer } from 'claude-code'
 
-import { canJump, fleetScript, parseFleet, parseUsageReport, usageOf } from './crew'
+import { fleetScript, isFleetSafe, leavers, parseFleet, parseUsageReport, usageOf } from './crew'
 import type { Include } from './crew'
 import { crewTree } from './draw'
 import { hasNewCall, trackNext, withTimes, worktreeOf } from './pace'
@@ -112,7 +112,7 @@ async function setSound($: EngineInterface, isOn: boolean): Promise<void> {
 // The id comes from the drawing, so it only picks from the crew on show.
 async function jumpTo($: EngineInterface, config: Config, id: unknown): Promise<void> {
   const member = (await read($, crew)).members.find(m => m.id === id)
-  if (!member || !canJump(member)) return
+  if (!member || !isFleetSafe(member)) return
   if (!(await $.env.get('TMUX'))) {
     $.ui.toast(`Not inside tmux. In a terminal, run: fleet attach ${member.name}`)
     return
@@ -176,6 +176,30 @@ async function pollOnce($: EngineInterface, config: Config, force: boolean): Pro
   await update($, crew, () => next)
 }
 
+async function listLeavers($: EngineInterface, script: string): Promise<string[]> {
+  const { exitCode, stdout } = await $.process.run([script, 'ls', '--json'], { timeoutMs: 10_000 })
+  return exitCode === 0 ? leavers(parseFleet(stdout, 'managed').members) : []
+}
+
+// Plain `fleet rm`: the worktree and branch stay.
+async function sendHome($: EngineInterface, config: Config): Promise<void> {
+  // A fleet agent's own /clear must not remove it or its crewmates.
+  if (await $.env.get('FLEET_AGENT')) return
+  const script = await scriptPath($, config)
+  const failed: string[] = []
+  let gone = 0
+  for (const name of await listLeavers($, script)) {
+    // It may have a new prompt since the first look.
+    if (!(await listLeavers($, script)).includes(name)) continue
+    const ran = await $.process.run([script, 'rm', name], { timeoutMs: 10_000 }).catch(() => null)
+    if (ran?.exitCode === 0) gone += 1
+    else failed.push(name)
+  }
+  if (gone > 0) $.ui.toast(`${gone} finished ${gone === 1 ? 'agent' : 'agents'} left the crew. Worktrees and branches kept.`)
+  if (failed.length > 0) $.ui.toast(`fleet rm failed: ${failed.join(', ')}`)
+  if ((await $.ui.panes()).some(p => p.id === PANE)) await poll($, config, true)
+}
+
 // Above the prompt a pane gets a third of the window at most, or whatever height
 // the person last dragged one to, and `rows` cannot raise either. The full seat
 // can; Esc or typing returns it to its place above the prompt.
@@ -197,6 +221,8 @@ export const register: Register = (on, options) => {
     fleetCommand: typeof options.fleetCommand === 'string' ? options.fleetCommand : '',
   }
 
+  const isTidy = options.tidyOnClear !== false
+
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     await $.command.register({ name: 'crew', description: 'Show or hide the fleet crew panel; /crew sound turns its alert on or off' })
@@ -207,6 +233,13 @@ export const register: Register = (on, options) => {
     timer?.cancel()
     timer = $.clock.every(POLL_MS, () => void poll($, config, false).catch(() => undefined))
     return started
+  })
+
+  on('session.end', async ($, e, next) => {
+    const ended = await next(e)
+    // Not awaited: /clear should not wait for fleet.
+    if (e.reason === 'clear' && isTidy) void sendHome($, config).catch(() => undefined)
+    return ended
   })
 
   on('session.measure', async ($, e, next) => {

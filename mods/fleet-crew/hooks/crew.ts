@@ -533,7 +533,19 @@ export const BACK_LABEL = '‹ back'
 export const JUMP_LABEL = '⏎ jump to it'
 
 /** fleet reads a leading dash as an option, and a cleaned or cut name is not the agent's own. */
-export const canJump = ({ id, name, isManaged }: Member): boolean => isManaged && /^[\w.][\w./-]*$/.test(name) && id.startsWith(`${name}\n`)
+export const isFleetSafe = ({ id, name, isManaged }: Member): boolean => isManaged && /^[\w.][\w./-]*$/.test(name) && id.startsWith(`${name}\n`)
+
+const isMidway = ({ steps }: Member): boolean => steps !== null && steps.done < steps.total
+
+/**
+ * Who `/clear` sends home. Partway through its steps, an idle agent may be waiting on a background
+ * job, and a gone one was cut off (a tmux or WSL restart), so both stay.
+ */
+export const leavers = (members: readonly Member[]): string[] =>
+  members
+    .filter(isFleetSafe)
+    .filter(m => m.state === 'exited' || (['gone', 'napping', 'celebrating'].includes(m.mood) && !isMidway(m)))
+    .map(m => m.name)
 
 export type Detail = { others: readonly (readonly Cell[])[]; hidden: number; targets: readonly Target[] }
 
@@ -546,7 +558,7 @@ export const detailOf = (members: readonly Member[], open: Member, room: Room): 
   const others = strip?.view === 'packed' ? strip.lines : []
   const y = others.length
   const targets: Target[] = [...others.flatMap(cellTargets), { x: 0, y, w: BACK_LABEL.length, h: 1, action: { kind: 'back' } }]
-  if (canJump(open)) targets.push({ x: BACK_LABEL.length + ACTION_GAP, y, w: JUMP_LABEL.length, h: 1, action: { kind: 'jump' } })
+  if (isFleetSafe(open)) targets.push({ x: BACK_LABEL.length + ACTION_GAP, y, w: JUMP_LABEL.length, h: 1, action: { kind: 'jump' } })
   return { others, hidden: strip?.view === 'packed' ? strip.hidden : 0, targets }
 }
 

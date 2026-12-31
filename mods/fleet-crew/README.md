@@ -168,7 +168,12 @@ it on plays it once.
   hook calls. Reduced motion (the terminal's setting or the desktop's) holds a still frame; so
   does an unfocused window. VS Code and mobile get the still frame.
 - Options: `include` (`managed`: agents `fleet new` started, the default; `all`: every session
-  fleet sees), `fleetCommand`.
+  fleet sees), `fleetCommand`, `tidyOnClear` (on by default).
+- `/clear` runs `fleet rm` on every fleet agent that is done, idle, exited or gone, panel open or
+  not. Worktrees and branches stay. It keeps agents that work, are scheduled, need you or hit an
+  error; idle or gone ones partway through their steps (they may wait on a background job, or were
+  cut off by a restart); and sessions fleet did not start.
+  `/clear` inside a fleet agent removes nobody. Turn it off with `tidyOnClear`.
 
 ## Develop
 
