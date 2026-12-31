@@ -3,6 +3,8 @@
 A Claude Code mod: your [fleet](https://github.com/dannybrown37/dotfiles/blob/main/docs/fleet.md)
 agents as a crew of little animated characters in a panel beside the chat.
 
+![Four and twelve agents, light theme](../../docs/images/fleet-crew/light.png)
+
 Room for everyone, so full sprites:
 
 ```
@@ -77,17 +79,20 @@ The line ends with a forecast: whether both limits last until their reset at the
 each window began, or which is full first and when. A window counts once a tenth of it has passed (30
 minutes, or 17 hours). There is no forecast from figures of unknown age or over 5 minutes old.
 
-Each agent has its own colour, the same every time, on its name, character and bar. The state is
+Each agent keeps one colour, picked by its name, on its name, character and bar. There are six, so two
+agents can share one. The state is
 always a sign and a word too, and one that needs you stands on a filled background.
 
 **Time so far** counts from when `fleet new` made the agent's worktree (the age of its `.git` file),
-because `fleet ls --json` gives no start time. An agent without a worktree counts from when the panel
-first saw it, shown as `5m+`. An agent started again in an old worktree shows the worktree's age.
+because `fleet ls --json` gives no start time. A session fleet did not start counts from when the
+panel first saw it, shown as `5m+`. An agent started again in an old worktree shows the worktree's
+age, and its time left comes out too long.
 
 **Time left** (`≈ 19m left`) is the average time per finished step times the steps to go. It needs a
 known start and two finished steps, and shows only while the agent works. It goes when a step takes
 over twice the pace, or when more than 8 hours would be left. Time spent waiting for you counts as
-pace, so an agent that waited long looks slower than it is.
+pace, so an agent that waited long looks slower than it is. The panel times a step from when it first sees
+it done, so just after opening the estimate can be too long.
 
 The next line counts each state. Below, the crew is sorted needs you, error, working, starting,
 done, idle, gone, so a short panel shows the active agents first.
@@ -121,9 +126,9 @@ A step bar shows when the agent reports progress with `fleet step <done> <total>
 
 ## Open an agent
 
-Click an agent to open it: its steps, times, repo, folder and whole brief. An agent that waits shows
-what it says instead, since fleet puts that in the brief's place. The others that need you stay on the
-top row.
+Click an agent to open it: its steps, times, repo, folder and brief (up to 1500 characters). For an agent that
+needs you it may be what the agent asked instead: fleet puts that in the brief's place. The others that need you stay on
+top.
 
 | Key | Does |
 | --- | --- |
@@ -134,7 +139,8 @@ top row.
 
 The keys work after a click in the panel; when it fills the window, `Tab` gets there too. `Esc` gives
 them back to the prompt. Jumping runs `fleet attach <name>`, which shows the agent in a new tmux pane.
-Outside tmux the panel says what to run instead. Nothing in the panel stops, removes or types into an
+Outside tmux the panel says what to run instead. Agents in the folded line are reached with `↓`
+from an open one. Nothing in the panel stops, removes or types into an
 agent.
 
 ## Sound
@@ -145,7 +151,8 @@ nothing is polled otherwise, and each session with an open panel plays its own.
 
 On WSL it is the alert Windows itself uses, played by `powershell.exe`: tmux can swallow the bell, and
 Claude Code finds no notification channel inside tmux. Elsewhere it goes through your Claude Code
-notification channel. `♪ on` in the panel, `s` or `/crew sound` turns it off, for every session.
+notification channel. `♪ on` in the panel, `s` or `/crew sound` turns it off, for every session. Turning
+it on plays it once.
 
 ## How it works
 

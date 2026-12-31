@@ -14,8 +14,11 @@ export const clockTime = (ms: number): string => {
   return `${at.getHours() % 12 || 12}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}${at.getHours() < 12 ? 'am' : 'pm'}`
 }
 
-/** What the panel has seen of one agent. `isExact`: `startAt` is a real start, not when the panel first saw it. */
-export type Track = { startAt: number; isExact: boolean; done: number | null; stepAt: number | null; mood: Mood }
+/**
+ * What the panel has seen of one agent. `isExact`: `startAt` is a real start, not when the panel first saw it.
+ * `stepAt` is when the last step was first seen done: the true end, or later if nobody was looking.
+ */
+export type Track = { startAt: number; isExact: boolean; done: number | null; stepAt: number; mood: Mood }
 
 export const span = (ms: number): string => {
   const minutes = Math.floor(ms / MINUTE_MS)
@@ -36,19 +39,19 @@ export const roughSpan = (ms: number): string => {
 /** The folder `fleet new` made for the agent; null when it sits in a plain clone. */
 export const worktreeOf = (cwd: string): string | null => /^.*?\/[^/]+-worktrees\/[^/]+/.exec(cwd)?.[0] ?? null
 
-/** `isWatching`: the last look was a moment ago, so a change since then happened now. */
-export const trackNext = (prev: Track | undefined, member: Member, now: number, madeAt: number | null, isWatching: boolean): Track => {
+/** A new `madeAt` is a new agent: made again under its old name, or a scheduled one that has now begun. */
+export const trackNext = (prev: Track | undefined, member: Member, now: number, madeAt: number | null): Track => {
+  if (prev && madeAt !== null && madeAt !== prev.startAt) return trackNext(undefined, member, now, madeAt)
   const start = prev ? { startAt: prev.startAt, isExact: prev.isExact, mood: member.mood } : { startAt: madeAt ?? now, isExact: madeAt !== null, mood: member.mood }
   const done = member.steps?.done ?? null
-  if (!prev || done === prev.done) return { ...start, done, stepAt: prev?.stepAt ?? null }
-  return { ...start, done, stepAt: isWatching && done !== null && done > (prev.done ?? 0) ? now : null }
+  return { ...start, done, stepAt: prev && done === prev.done ? prev.stepAt : now }
 }
 
-export const needsDanny = (mood: Mood): boolean => mood === 'tapping' || mood === 'dizzy'
+export const needsPerson = (mood: Mood): boolean => mood === 'tapping' || mood === 'dizzy'
 
 /** Whether any agent has just come to need a person; one that stays that way is no news. */
 export const hasNewCall = (before: ReadonlyMap<string, Track>, members: readonly Member[]): boolean =>
-  members.some(m => needsDanny(m.mood) && before.get(m.id)?.mood !== m.mood)
+  members.some(m => needsPerson(m.mood) && before.get(m.id)?.mood !== m.mood)
 
 const AT_WORK: readonly Mood[] = ['busy', 'tapping', 'dizzy']
 
@@ -66,15 +69,13 @@ const MAX_LEFT_MS = 8 * HOUR_MS
 export const leftText = (track: Track, member: Member, now: number): string => {
   const { steps, mood } = member
   if (mood !== 'busy' || !track.isExact || !steps || steps.done < MIN_STEPS || steps.done >= steps.total) return ''
-  const stepAt = track.stepAt ?? now
-  const pace = (stepAt - track.startAt) / steps.done
-  const sinceStep = now - stepAt
+  const pace = (track.stepAt - track.startAt) / steps.done
+  const sinceStep = now - track.stepAt
   const left = pace * (steps.total - steps.done) - sinceStep
   if (pace <= 0 || sinceStep > 2 * pace || left <= 0 || left > MAX_LEFT_MS) return ''
   return `≈ ${roughSpan(left)} left`
 }
 
-/** The words the panel draws. */
 export const withTimes = (member: Member, track: Track, now: number): Member => {
   const day = now - track.startAt < DAY_MS ? '' : `${WEEKDAYS[new Date(track.startAt).getDay()] ?? ''} `
   return {

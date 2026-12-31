@@ -25,15 +25,16 @@ export default function Stage({ crew, usage, room, isSoundOn }: Props, surface: 
   }
   const { tick, picked, isOpen } = surface.state ?? START
   const { members } = crew
-  // One that has left the crew closes by itself.
   const member = members.find(m => m.id === picked)
+  // One that has left the crew closes, and stays closed if it comes back.
+  if (isOpen && !member) set({ isOpen: false })
   const opened = isOpen ? member : undefined
 
   const frame = frameOf(crew, usage, room)
   const agents = agentTargets(frame, room.cols)
   const drawn = agents.flatMap(t => (t.action.kind === 'open' ? [t.action.id] : []))
   const switchAt = soundTarget(members, frame, room.cols, isSoundOn)
-  const targets: readonly Target[] = opened ? detailOf(members, opened, room.cols).targets : switchAt ? [switchAt, ...agents] : agents
+  const targets: readonly Target[] = opened ? detailOf(members, opened, room).targets : switchAt ? [switchAt, ...agents] : agents
 
   const act = (action: Action | null): void => {
     if (action?.kind === 'open') set({ picked: action.id, isOpen: true })

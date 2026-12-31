@@ -130,12 +130,11 @@ async function madeAt($: EngineInterface, cwd: string): Promise<number | null> {
   return stat?.kind === 'file' ? stat.mtimeMs : null
 }
 
-async function timed($: EngineInterface, members: readonly Member[], now: number, isWatching: boolean): Promise<Member[]> {
+async function timed($: EngineInterface, members: readonly Member[], now: number): Promise<Member[]> {
   const next = new Map<string, Track>()
   const shown = await Promise.all(
     members.map(async m => {
-      const prev = tracks.get(m.id)
-      const track = trackNext(prev, m, now, prev ? null : await madeAt($, m.cwd), isWatching)
+      const track = trackNext(tracks.get(m.id), m, now, m.isManaged ? await madeAt($, m.cwd) : null)
       next.set(m.id, track)
       return withTimes(m, track, now)
     }),
@@ -160,13 +159,16 @@ async function pollOnce($: EngineInterface, config: Config, force: boolean): Pro
     ran.exitCode === 0
       ? parseFleet(ran.stdout, config.include)
       : { members: [], error: (ran.stderr.trim().split('\n')[0] ?? '').slice(0, 120) || `exit ${ran.exitCode}` }
+  // Another session may have changed it.
+  const isOn = await isSoundOn($)
+  if (isOn !== (await read($, sound))) await update($, sound, () => isOn)
   if (!next.error) {
     const now = await $.clock.now()
     const isWatching = !force && now - lookedAt <= WATCH_MS
     const before = tracks
-    next.members = await timed($, next.members, now, isWatching)
+    next.members = await timed($, next.members, now)
     lookedAt = now
-    if (isWatching && hasNewCall(before, next.members) && (await isSoundOn($))) void ring($).catch(() => undefined)
+    if (isWatching && hasNewCall(before, next.members) && isOn) void ring($).catch(() => undefined)
   }
   const drawn = JSON.stringify(next)
   if (drawn === lastCrew) return
@@ -185,8 +187,6 @@ async function togglePane($: EngineInterface, config: Config, at: CommandPresent
     return false
   }
   await poll($, config, true)
-  const isOn = await isSoundOn($)
-  await update($, sound, () => isOn)
   await $.ui.open({ id: PANE, title: TITLE, ...(canDock(at) ? {} : { placement: 'full' as const }) })
   return true
 }

@@ -8,6 +8,7 @@ export type Member = {
   name: string
   repo: string
   cwd: string
+  isManaged: boolean
   character: string
   state: string
   mood: Mood

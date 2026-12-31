@@ -27,6 +27,7 @@ import {
   repoFromCwd,
   stepBar,
   stepTo,
+  titleFit,
   soundTarget,
   tally,
   usageFits,
@@ -201,6 +202,7 @@ describe('parseFleet', () => {
           name: 'bike-endless',
           repo: 'the-letter-station',
           cwd: row.cwd,
+          isManaged: true,
           character: 'biker',
           state: 'working',
           mood: 'busy',
@@ -340,6 +342,7 @@ const member = (name: string, mood: Mood, steps: Member['steps'] = null): Member
   name,
   repo: '',
   cwd: '',
+  isManaged: true,
   character: 'crab',
   state: '',
   mood,
@@ -716,6 +719,18 @@ describe('clicks', () => {
   })
 })
 
+describe('titleFit', () => {
+  const caller = { ...member('checkout-flow', 'tapping'), elapsed: '1h 05m', repo: 'paper-shop' }
+  const cases: [string, number, ReturnType<typeof titleFit>][] = [
+    ['all of it', 40, { hasTime: true, hasWord: true, hasRepo: true }],
+    ['the repo goes first', 39, { hasTime: true, hasWord: true, hasRepo: false }],
+    ['then the time', 33, { hasTime: false, hasWord: true, hasRepo: false }],
+    ['the word stays while it fits', 27, { hasTime: false, hasWord: true, hasRepo: false }],
+    ['then only its sign', 26, { hasTime: false, hasWord: false, hasRepo: false }],
+  ]
+  for (const [name, width, want] of cases) test(name, () => expect(titleFit(caller, width)).toEqual(want))
+})
+
 describe('stepTo', () => {
   const ids = ['a', 'b', 'c']
   const cases: [string | null, number, string | null][] = [
@@ -746,19 +761,30 @@ describe('canJump', () => {
   }
 })
 
+test('an agent fleet did not start cannot be jumped to', () => expect(canJump({ ...member('a', 'busy'), id: 'a\n/p', isManaged: false })).toBe(false))
+
 describe('detailOf', () => {
   test('every other agent that needs a person is drawn or counted, at any width', () => {
     const crew = crewOf({ tapping: 3, dizzy: 2, busy: 4 })
     for (let cols = 10; cols <= 120; cols += 5) {
-      const { others, hidden } = detailOf(crew, crew[0] as Member, cols)
-      expect(others.length + hidden).toBe(4)
-      expect(others.map(c => c.text).join(' ').length + (hidden ? moreLabel(hidden).length + 1 : 0)).toBeLessThanOrEqual(cols)
+      const { others, hidden } = detailOf(crew, crew[0] as Member, { cols, rows: 3 })
+      expect(others.flat().length + hidden).toBe(4)
+      expect(others.length).toBeLessThanOrEqual(3)
     }
+  })
+
+  test('each has its name whole where there is room for the rows', () => {
+    const crew = crewOf({ tapping: 3, dizzy: 2 })
+    const { others, hidden, targets } = detailOf(crew, crew[0] as Member, { cols: 14, rows: 20 })
+    expect(hidden).toBe(0)
+    expect(others.map(line => line.map(c => c.member.name).join())).toEqual(['tapping-1', 'tapping-2', 'dizzy-0', 'dizzy-1'])
+    expect(hitAt(targets, 2, 1)).toEqual({ kind: 'open', id: 'tapping-2' })
+    expect(hitAt(targets, 2, 4)).toEqual({ kind: 'back' })
   })
 
   test('nobody else calls: no strip, and the buttons come first', () => {
     const crew = crewOf({ tapping: 1, busy: 4 })
-    const { others, targets } = detailOf(crew, crew[0] as Member, 60)
+    const { others, targets } = detailOf(crew, crew[0] as Member, { cols: 60, rows: 20 })
     expect(others).toEqual([])
     expect(hitAt(targets, 2, 0)).toEqual({ kind: 'back' })
   })

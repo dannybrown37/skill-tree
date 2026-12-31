@@ -32,12 +32,13 @@ const ROWS = [
   },
 ]
 
-type World = { env?: Record<string, string>; sounds?: number; jumps?: string[][]; jumpFails?: string; madeAt?: number;  placement?: string | undefined; runs: string[][]; checks: string[][]; report: string; out: { stdout: string; exitCode: number; stderr: string }; panes: string[]; slowPanes?: boolean }
+type World = { store?: Record<string, boolean>; env?: Record<string, string>; sounds?: number; jumps?: string[][]; jumpFails?: string; madeAt?: number;  placement?: string | undefined; runs: string[][]; checks: string[][]; report: string; out: { stdout: string; exitCode: number; stderr: string }; panes: string[]; slowPanes?: boolean }
 
 async function boot($: Engine, on: On, world: World) {
   const clock = mock.clock(on, { now: 0 })
   mock.env(on, { HOME: '/h', DOTFILES_DIR: '/d', WSL_DISTRO_NAME: 'Debian', TMUX: '/tmp/tmux,1,0', ...world.env })
-  mock.store(on)
+  if (world.store) on('store.get', (_$, e) => ({ value: world.store?.[e.key] }) as never)
+  else mock.store(on)
   on('command.register', () => ({ value: { command: 'crew' } }))
   on('ui.panes', async () => {
     const shown = world.panes.map(id => ({ id }))
@@ -283,6 +284,19 @@ test('times: from the worktree, then left at the pace of the steps', async ($, o
   await ui.unmount()
 })
 
+test('an agent that stalls loses its time left, also when its last step was never seen', async ($, on) => {
+  const world = { ...fresh(), madeAt: 0 }
+  const clock = await boot($, on, world)
+  await clock.advance(30 * 60_000)
+  await $.command.run({ command: 'crew', args: '' } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const left = () => ui.find({ type: 'Text', text: /≈ .* left/, in: 'stage' })
+  expect(await left()).toBeDefined()
+  await clock.advance(21 * 60_000)
+  expect(await left()).toBeUndefined()
+  await ui.unmount()
+})
+
 test('without a worktree the time counts from first sight, and no time left is guessed', async ($, on) => {
   const world = fresh()
   const clock = await boot($, on, world)
@@ -510,6 +524,18 @@ test('/crew sound turns it off and keeps that; on plays it once', async ($, on) 
   expect(world.sounds).toBe(1)
 })
 
+test('sound turned off in another session shows here at the next poll', async ($, on) => {
+  const world: World = fresh()
+  world.store = {}
+  const clock = await boot($, on, world)
+  await crewCommand($)
+  world.store = { sound: false }
+  await clock.advance(3000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: '♪ off', in: 'stage' })).toBeDefined()
+  await ui.unmount()
+})
+
 test('off WSL it asks for a notification instead', async ($, on) => {
   const world: World = { ...fresh(), sounds: 0, env: { WSL_DISTRO_NAME: '' } }
   const sent: string[] = []
@@ -571,6 +597,11 @@ test('arrows pick, enter opens, and an agent that leaves closes by itself', asyn
   await ui.key({ key: 'return' })
   expect(await isOpened()).toBe(true)
   fleetSays(world, [ROWS[1]])
+  await clock.advance(3000)
+  expect(await isOpened()).toBe(false)
+  await ui.key({ key: 'down' })
+  expect(await isOpened()).toBe(false)
+  fleetSays(world, ROWS)
   await clock.advance(3000)
   expect(await isOpened()).toBe(false)
   await ui.unmount()

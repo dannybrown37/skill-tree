@@ -1,6 +1,6 @@
 import type { SessionRateLimit } from 'claude-code'
 
-import { DAY_MS, FRESH_MS, WEEKDAYS, clockTime, forecastOf, needsDanny } from './pace'
+import { DAY_MS, FRESH_MS, WEEKDAYS, clockTime, forecastOf, needsPerson } from './pace'
 import type { Crew, Member, Mood, Steps, Usage } from '../types'
 
 export const SPRITE_W = 8
@@ -378,9 +378,9 @@ export type Include = 'managed' | 'all'
 
 const memberOf = (row: unknown): Member | null => {
   if (!isRecord(row) || typeof row.name !== 'string' || typeof row.state !== 'string') return null
-  const repo = repoFromCwd(typeof row.cwd === 'string' ? row.cwd : '')
-  const steps = parseSteps(row.steps)
   const cwd = typeof row.cwd === 'string' ? row.cwd : ''
+  const repo = repoFromCwd(cwd)
+  const steps = parseSteps(row.steps)
   const message = typeof row.message === 'string' ? row.message : ''
   return {
     // include=all can list two sessions under one name.
@@ -388,6 +388,7 @@ const memberOf = (row: unknown): Member | null => {
     name: clean(row.name, 60),
     repo: clean(repo, 60),
     cwd: clean(cwd, 300),
+    isManaged: row.managed === true,
     character: characterFor(repo).id,
     state: clean(row.state, 20),
     mood: moodFor(row.state, steps),
@@ -501,9 +502,8 @@ const cellTargets = (cells: readonly Cell[], y: number): Target[] => {
 /** Where each agent is drawn, in drawing order. The folded line opens the first agent in it. */
 export const agentTargets = ({ layout, top }: Frame, cols: number): Target[] => {
   if (layout.view === 'packed') return layout.lines.flatMap((cells, i) => cellTargets(cells, top + i))
-  const gap = layout.view === 'full' ? GAP : layout.view === 'duo' ? layout.gap : 0
-  const lead = layout.view === 'full' ? GAP : layout.view === 'duo' ? layout.lead : 0
-  const h = layout.view === 'full' ? SPRITE_H : layout.view === 'duo' ? DUO_H : 1
+  const { h, lead, gap } =
+    layout.view === 'full' ? { h: SPRITE_H, lead: GAP, gap: GAP } : layout.view === 'duo' ? { ...layout, h: DUO_H } : { h: 1, lead: 0, gap: 0 }
   const rows = [...layout.shown, ...(layout.view === 'compact' ? layout.folded.slice(0, 1) : [])]
   return rows.map((m, i) => ({ x: 0, y: top + lead + i * (h + gap), w: cols, h, action: { kind: 'open', id: m.id } }))
 }
@@ -512,7 +512,6 @@ export const SOUND_LABEL = { on: '♪ on', off: '♪ off' } as const
 
 export const soundLabel = (isOn: boolean): string => SOUND_LABEL[isOn ? 'on' : 'off']
 
-/** Right of the counts, when they leave it room. */
 export const soundTarget = (members: readonly Member[], frame: Frame, cols: number, isOn: boolean): Target | null => {
   const counts = tally(members).map(t => `${t.count} ${t.word}`).join(' · ')
   const w = soundLabel(isOn).length
@@ -534,18 +533,20 @@ export const BACK_LABEL = '‹ back'
 export const JUMP_LABEL = '⏎ jump to it'
 
 /** fleet reads a leading dash as an option, and a cleaned or cut name is not the agent's own. */
-export const canJump = ({ id, name }: Member): boolean => /^[\w.][\w./-]*$/.test(name) && id.startsWith(`${name}\n`)
+export const canJump = ({ id, name, isManaged }: Member): boolean => isManaged && /^[\w.][\w./-]*$/.test(name) && id.startsWith(`${name}\n`)
 
-export type Detail = { others: readonly Cell[]; hidden: number; targets: readonly Target[] }
+export type Detail = { others: readonly (readonly Cell[])[]; hidden: number; targets: readonly Target[] }
 
-/** One agent opened: the others that need a person keep a row above it. */
-export const detailOf = (members: readonly Member[], open: Member, cols: number): Detail => {
-  const calling = members.filter(m => m.id !== open.id && needsDanny(m.mood))
-  const strip = calling.length > 0 ? packActive(calling, { cols, rows: 1 }) : null
-  const others = strip?.view === 'packed' ? (strip.lines[0] ?? []) : []
-  const y = others.length > 0 ? 1 : 0
-  const targets: Target[] = [...cellTargets(others, 0), { x: 0, y, w: BACK_LABEL.length, h: 1, action: { kind: 'back' } }]
-  if (canJump(open)) targets.push({ x: BACK_LABEL.length + 2, y, w: JUMP_LABEL.length, h: 1, action: { kind: 'jump' } })
+export const ACTION_GAP = 2
+
+/** One agent opened: the others that need a person stay above it, in as many rows as they take. */
+export const detailOf = (members: readonly Member[], open: Member, room: Room): Detail => {
+  const calling = members.filter(m => m.id !== open.id && needsPerson(m.mood))
+  const strip = calling.length > 0 ? packActive(calling, room) : null
+  const others = strip?.view === 'packed' ? strip.lines : []
+  const y = others.length
+  const targets: Target[] = [...others.flatMap(cellTargets), { x: 0, y, w: BACK_LABEL.length, h: 1, action: { kind: 'back' } }]
+  if (canJump(open)) targets.push({ x: BACK_LABEL.length + ACTION_GAP, y, w: JUMP_LABEL.length, h: 1, action: { kind: 'jump' } })
   return { others, hidden: strip?.view === 'packed' ? strip.hidden : 0, targets }
 }
 
@@ -595,6 +596,15 @@ export const foldedLine = (folded: readonly Member[], cols: number): string => {
     .join(' · ')
   const named = [counts, ...folded.map(m => m.name)].join(' ')
   return named.length <= cols ? named : counts
+}
+
+const MIN_REPO = 6
+
+/** The name comes first: a narrow card gives up the repo, the time, then the state's word but not its sign. */
+export const titleFit = ({ name, repo, elapsed, mood }: Member, width: number): { hasTime: boolean; hasWord: boolean; hasRepo: boolean } => {
+  const left = width - name.length - GAP - STATE_GLYPH[mood].length - (needsPerson(mood) ? 2 : 0)
+  const hasTime = elapsed !== '' && left >= elapsed.length + GAP
+  return { hasTime, hasWord: left >= 0, hasRepo: repo !== '' && (hasTime || elapsed === '') && left - (hasTime ? elapsed.length + GAP : 0) >= Math.min(repo.length + 2, MIN_REPO) }
 }
 
 const GLYPH_W = 1
