@@ -94,8 +94,19 @@ over twice the pace, or when more than 8 hours would be left. Time spent waiting
 pace, so an agent that waited long looks slower than it is. The panel times a step from when it first sees
 it done, so just after opening the estimate can be too long.
 
-The next line counts each state. Below, the crew is sorted needs you, error, working, starting,
-done, idle, gone, so a short panel shows the active agents first.
+With `include: all` the panel also lists the chats you opened yourself. They never get a character or a
+colour: each is a plain `[tab]`, below the agents (above them only when it needs you).
+Claude sessions with no window of their own are marked `[bg]`.
+
+```
+0 working · 1 done · 2 tabs
+<(^^)>* map-tiles      ✓ done      ████████ 7/7 PR open
+[tab]   paper-shop     · idle
+[tab]   tarn           ⚙ working
+```
+
+The next line counts the agents in each state, then your tabs. Below, the crew is sorted needs you, error,
+working, starting, done, idle, gone, so a short panel shows the active agents first.
 
 The panel picks its view from the rows and columns it has:
 

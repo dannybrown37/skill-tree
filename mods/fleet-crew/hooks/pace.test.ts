@@ -11,6 +11,7 @@ const working = (done: number | null, total = 6, mood: Mood = 'busy'): Member =>
   repo: '',
   cwd: '',
   isManaged: true,
+  isBackground: false,
   character: 'crab',
   state: '',
   mood,

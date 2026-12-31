@@ -8,18 +8,19 @@ import {
   MINI_W,
   SPRITE_W,
   STATE_GLYPH,
+  aboutOutsider,
   isFleetSafe,
   colorFor,
   compactColumns,
   detailOf,
   foldedLine,
-  frameFor,
   frameOf,
-  miniFrameFor,
+  miniSpriteFor,
   moreLabel,
   quipFor,
   soundLabel,
   soundTarget,
+  spriteFor,
   stepBar,
   tally,
   timeText,
@@ -45,8 +46,10 @@ type Els = Pick<ClientElements, 'Box' | 'Text'>
 
 const isFaded = (mood: Mood): boolean => mood === 'gone' || mood === 'napping'
 
+const agentColor = (m: Member): string | undefined => (m.isManaged ? colorFor(m.name) : undefined)
+
 const nameText = ({ Text }: Els, m: Member, picked: string | null) => (
-  <Text wrap="truncate-end" bold inverse={m.id === picked} color={colorFor(m.name)} dimColor={isFaded(m.mood)}>
+  <Text wrap="truncate-end" bold inverse={m.id === picked} color={agentColor(m)} dimColor={isFaded(m.mood)}>
     {m.name}
   </Text>
 )
@@ -59,7 +62,7 @@ const stateText = ({ Text }: Els, m: Member, text: string) => (
 )
 
 const barText = ({ Text }: Els, m: Member, steps: Steps, width: number) => (
-  <Text color={colorFor(m.name)} backgroundColor={TRACK}>
+  <Text color={agentColor(m)} backgroundColor={TRACK}>
     {stepBar(steps, width)}
   </Text>
 )
@@ -95,14 +98,14 @@ const titleRow = (els: Els, m: Member, width: number, picked: string | null) => 
 
 const spriteRow = (els: Els, m: Member, i: number, tick: number, cols: number, picked: string | null) => {
   const { Box, Text } = els
-  const quip = quipFor(m.character, m.mood, m.name, Math.floor(tick / QUIP_TICKS))
+  const quip = aboutOutsider(m) ?? quipFor(m.character, m.mood, m.name, Math.floor(tick / QUIP_TICKS))
   const barW = Math.max(4, Math.min(SPRITE_BAR, cols - SPRITE_W - 24))
   return (
     // include=all can list two sessions under one name.
     <Box key={`${i}:${m.name}`} flexDirection="row" gap={GAP} marginTop={GAP}>
       <Box flexDirection="column" width={SPRITE_W} flexShrink={0}>
-        {frameFor(m.character, m.mood, tick).map((line, y) => (
-          <Text key={String(y)} color={colorFor(m.name)} dimColor={isFaded(m.mood)}>
+        {spriteFor(m, tick).map((line, y) => (
+          <Text key={String(y)} color={agentColor(m)} dimColor={isFaded(m.mood)}>
             {line}
           </Text>
         ))}
@@ -128,8 +131,8 @@ const duoRow = (els: Els, m: Member, i: number, tick: number, gap: number, cols:
   return (
     <Box key={`${i}:${m.name}`} flexDirection="row" gap={GAP} marginTop={gap}>
       <Box flexDirection="column" width={MINI_W} flexShrink={0}>
-        <Text color={colorFor(m.name)} dimColor={isFaded(m.mood)}>
-          {miniFrameFor(m.character, m.mood, tick)}
+        <Text color={agentColor(m)} dimColor={isFaded(m.mood)}>
+          {miniSpriteFor(m, tick)}
         </Text>
         {m.steps ? barText(els, m, m.steps, MINI_W) : null}
       </Box>
@@ -154,8 +157,8 @@ const compactRow = (els: Els, m: Member, i: number, tick: number, width: Compact
   return (
     <Box key={`${i}:${m.name}`} flexDirection="row" gap={GAP} height={1}>
       <Box width={MINI_W} flexShrink={0}>
-        <Text color={colorFor(m.name)} dimColor={isFaded(m.mood)}>
-          {miniFrameFor(m.character, m.mood, tick)}
+        <Text color={agentColor(m)} dimColor={isFaded(m.mood)}>
+          {miniSpriteFor(m, tick)}
         </Text>
       </Box>
       <Box width={width.nameW} flexShrink={0}>
@@ -195,7 +198,7 @@ const packedRow = ({ Box, Text }: Els, cells: readonly Cell[], y: number, tick: 
           {text.slice(0, 1)}
         </Text>
         <Text> </Text>
-        <Text bold inverse={m.id === picked} color={colorFor(m.name)}>
+        <Text bold inverse={m.id === picked} color={agentColor(m)}>
           {text.slice(2)}
         </Text>
       </Text>
@@ -267,7 +270,7 @@ export const detailTree = (els: Els, crew: Crew, m: Member, tick: number, { cols
       <Text wrap="truncate-end">
         <Text>{BACK_LABEL}</Text>
         <Text>{' '.repeat(ACTION_GAP)}</Text>
-        {isFleetSafe(m) ? <Text bold>{JUMP_LABEL}</Text> : <Text dimColor>fleet can't open this one</Text>}
+        {isFleetSafe(m) ? <Text bold>{JUMP_LABEL}</Text> : <Text dimColor>{aboutOutsider(m) ?? "fleet can't open this one"}</Text>}
         <Text dimColor>{'  ↑↓ next'}</Text>
       </Text>
       {rows >= CARD_ROWS ? spriteRow(els, m, 0, tick, cols, null) : titleRow(els, m, cols, null)}
@@ -298,7 +301,7 @@ export const crewTree = (els: Els, crew: Crew, usage: Usage, tick: number, room:
           <Box flexGrow={1} flexShrink={1}>
             <Text wrap="truncate-end">
               {tally(crew.members).map((t, i) => (
-                <Text key={t.mood} color={STATE_COLOR[t.mood]} dimColor={isFaded(t.mood)}>
+                <Text key={t.word} color={STATE_COLOR[t.mood]} dimColor={isFaded(t.mood)}>
                   {i > 0 ? ' · ' : ''}
                   {t.count} {t.word}
                 </Text>
