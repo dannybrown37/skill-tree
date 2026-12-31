@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
+  AGENT_COLORS,
   CHARACTERS,
   MINI_W,
   SPRITE_H,
   SPRITE_W,
   characterFor,
+  colorFor,
   compactColumns,
   fleetArgv,
   foldedLine,
@@ -113,15 +115,60 @@ describe('parseSteps', () => {
 
 describe('stepBar', () => {
   const cases: [number, number, number, string][] = [
-    [0, 4, 8, '░░░░░░░░'],
-    [2, 4, 8, '████░░░░'],
+    [0, 4, 8, '        '],
+    [2, 4, 8, '████    '],
     [4, 4, 8, '████████'],
-    [1, 3, 6, '██░░░░'],
+    [1, 3, 6, '██    '],
+    [1, 3, 8, '██▋     '],
+    [3, 7, 8, '███▍    '],
+    [1, 999, 8, '▏       '],
+    [998, 999, 8, '███████▉'],
     [1, 3, 0, ''],
   ]
   for (const [done, total, width, bar] of cases) {
     test(`${done}/${total} at ${width}`, () => {
       expect(stepBar({ done, total, note: '' }, width)).toBe(bar)
+    })
+  }
+})
+
+describe('colorFor', () => {
+  const luminance = (hex: string): number => {
+    const [r = 0, g = 0, b = 0] = [1, 3, 5].map(i => {
+      const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (a: string, b: string): number => {
+    const [hi = 0, lo = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+
+  // What a 256-colour terminal shows in its place.
+  const inCube = (hex: string): string =>
+    `#${[1, 3, 5].map(i => [0, 95, 135, 175, 215, 255][Math.round(Number.parseInt(hex.slice(i, i + 2), 16) / 51)]?.toString(16).padStart(2, '0')).join('')}`
+
+  test('a name keeps its colour', () => {
+    expect(colorFor('map-tiles')).toBe(colorFor('map-tiles'))
+  })
+
+  test('256 colours keep them apart', () => {
+    expect(new Set(AGENT_COLORS.map(inCube)).size).toBe(AGENT_COLORS.length)
+  })
+
+  test('names spread over the whole palette', () => {
+    const used = new Set(Array.from({ length: 200 }, (_, i) => colorFor(`agent-${i}`)))
+    expect([...used].sort()).toEqual([...AGENT_COLORS].sort())
+  })
+
+  // Claude Code's own panel backgrounds.
+  for (const [theme, background] of [['dark', '#262626'], ['light', '#eeeeee']] as const) {
+    test(`every colour reads on the ${theme} panel`, () => {
+      for (const color of AGENT_COLORS) {
+        expect(contrast(color, background)).toBeGreaterThan(3)
+        expect(contrast(inCube(color), background)).toBeGreaterThan(2.9)
+      }
     })
   }
 })
@@ -302,6 +349,7 @@ describe('tally', () => {
 const WIDE = 200
 const shapeOf = (layout: Layout) => {
   if (layout.view === 'packed') return { view: layout.view, rows: layout.lines.length + (layout.hasHeader ? 1 : 0), hidden: layout.hidden }
+  if (layout.view === 'duo') return { view: layout.view, shown: layout.shown.length, gap: layout.gap }
   return { view: layout.view, shown: layout.shown.length, folded: layout.view === 'compact' ? layout.folded.length : 0 }
 }
 
@@ -309,7 +357,11 @@ describe('layoutFor', () => {
   const crowd = { busy: 5, celebrating: 8, napping: 2 }
   const cases: [string, Partial<Record<Mood, number>>, number, ReturnType<typeof shapeOf>][] = [
     ['full sprites when they fit exactly', { busy: 3 }, 13, { view: 'full', shown: 3, folded: 0 }],
-    ['compact one row short of full', { busy: 3 }, 12, { view: 'compact', shown: 3, folded: 0 }],
+    ['two rows and a gap, one row short of full', { busy: 3 }, 12, { view: 'duo', shown: 3, gap: 1 }],
+    ['the gap goes next', { busy: 3 }, 9, { view: 'duo', shown: 3, gap: 0 }],
+    ['two rows each when they fit exactly', { busy: 3 }, 7, { view: 'duo', shown: 3, gap: 0 }],
+    ['a row each one short of that', { busy: 3 }, 6, { view: 'compact', shown: 3, folded: 0 }],
+    ['12 agents in a tall dock keep two rows each', { busy: 12 }, 39, { view: 'duo', shown: 12, gap: 1 }],
     ['15 agents in a 30-row dock: a row each', crowd, 30, { view: 'compact', shown: 15, folded: 0 }],
     ['a row each when they fit exactly', crowd, 16, { view: 'compact', shown: 15, folded: 0 }],
     ['done folds one row short of that', crowd, 15, { view: 'compact', shown: 7, folded: 8 }],
@@ -416,11 +468,11 @@ describe('foldedLine', () => {
 describe('compactColumns', () => {
   const crew = [member('reader-drop-favorite', 'busy', { done: 2, total: 12, note: 'x' }), member('tarn', 'napping')]
   const cases: [string, number, ReturnType<typeof compactColumns>][] = [
-    ['wide: name, state word, long bar', 80, { nameW: 20, stateW: 11, hasWord: true, barW: 8 }],
-    ['medium: the bar shrinks first', 52, { nameW: 20, stateW: 11, hasWord: true, barW: 4 }],
-    ['narrow: the state is its glyph', 40, { nameW: 20, stateW: 1, hasWord: false, barW: 4 }],
-    ['narrower: just the count', 36, { nameW: 20, stateW: 1, hasWord: false, barW: 0 }],
-    ['a name wider than the pane stops at its edge', 20, { nameW: 10, stateW: 1, hasWord: false, barW: 0 }],
+    ['wide: name, state word, long bar', 80, { nameW: 20, stateW: 11, hasWord: true, barW: 8, countW: 4 }],
+    ['medium: the bar shrinks first', 52, { nameW: 20, stateW: 11, hasWord: true, barW: 4, countW: 4 }],
+    ['narrow: the state is its glyph', 40, { nameW: 20, stateW: 1, hasWord: false, barW: 4, countW: 4 }],
+    ['narrower: just the count', 36, { nameW: 20, stateW: 1, hasWord: false, barW: 0, countW: 4 }],
+    ['a name wider than the pane stops at its edge', 20, { nameW: 10, stateW: 1, hasWord: false, barW: 0, countW: 4 }],
   ]
   for (const [name, cols, want] of cases) {
     test(name, () => {
@@ -542,11 +594,11 @@ describe('usageLine', () => {
     asOf: '',
   }
   const cases: [string, Usage, number, string][] = [
-    ['wide', usage, 80, '5h ███████░░░ 72% · resets 7pm   week ████░░░░░░ 41% · resets Thu'],
-    ['the bars shrink first', usage, 60, '5h ████░░ 72% · resets 7pm   week ██░░░░ 41% · resets Thu'],
-    ['then the word', usage, 45, '5h ███░ 72% · 7pm   week ██░░ 41% · Thu'],
+    ['wide', usage, 80, '5h ███████▎   72% · resets 7pm   week ████▏      41% · resets Thu'],
+    ['the bars shrink first', usage, 60, '5h ████▍  72% · resets 7pm   week ██▌    41% · resets Thu'],
+    ['then the word', usage, 45, '5h ██▉  72% · 7pm   week █▋   41% · Thu'],
     ['then the bars go', usage, 36, '5h 72% · 7pm   week 41% · Thu'],
-    ['stale', { ...usage, asOf: '2:25pm' }, 90, '5h ███████░░░ 72% · resets 7pm   week ████░░░░░░ 41% · resets Thu   as of 2:25pm'],
+    ['stale', { ...usage, asOf: '2:25pm' }, 90, '5h ███████▎   72% · resets 7pm   week ████▏      41% · resets Thu   as of 2:25pm'],
     ['no reset time', { ...usage, windows: [{ label: '5h', percent: 100, reset: '' }] }, 80, '5h ██████████ 100%'],
     ['no data', { windows: [], asOf: '' }, 80, ''],
   ]

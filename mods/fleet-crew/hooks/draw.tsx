@@ -20,107 +20,151 @@ import {
   usageLine,
 } from './crew'
 import type { Cell, CompactColumns, Layout, Room } from './crew'
-import type { Crew, Member, Mood, Usage } from '../types'
+import type { Crew, Member, Mood, Steps, Usage } from '../types'
 
 export const FRAME_MS = 400
 // Quips turn over every ~20 s, not every frame: readable, not jittery.
 const QUIP_TICKS = 50
-const WAITING = '#e5c07b'
-const ERROR = '#e06c75'
-const CALM = '#98c379'
+// Theme keys: each theme has its own shade that reads on its background.
+const WAITING = 'warning'
+const ERROR = 'error'
+const CALM = 'success'
+const TRACK = 'subtle'
 const STATE_COLOR: Partial<Record<Mood, string>> = { tapping: WAITING, dizzy: ERROR, busy: CALM, celebrating: CALM }
+const SPRITE_BAR = 16
 
 type Els = Pick<ClientElements, 'Box' | 'Text'>
 
 const isFaded = (mood: Mood): boolean => mood === 'gone' || mood === 'napping'
+const needsDanny = (mood: Mood): boolean => mood === 'tapping' || mood === 'dizzy'
 
-const spriteRow = ({ Box, Text }: Els, m: Member, i: number, tick: number, cols: number) => {
-  const sprite = frameFor(m.character, m.mood, tick)
-  const color = colorFor(m.character)
-  const needsYou = m.mood === 'tapping'
-  const isDim = isFaded(m.mood)
+const nameText = ({ Text }: Els, m: Member) => (
+  <Text wrap="truncate-end" bold color={colorFor(m.name)} dimColor={isFaded(m.mood)}>
+    {m.name}
+  </Text>
+)
+
+// Inverse as well as coloured, so the ones that need a person stand out without colour.
+const stateText = ({ Text }: Els, m: Member, text: string) => (
+  <Text bold={needsDanny(m.mood)} inverse={needsDanny(m.mood)} color={STATE_COLOR[m.mood]} dimColor={isFaded(m.mood)}>
+    {needsDanny(m.mood) ? ` ${text} ` : text}
+  </Text>
+)
+
+const barText = ({ Text }: Els, m: Member, steps: Steps, width: number) => (
+  <Text color={colorFor(m.name)} backgroundColor={TRACK}>
+    {stepBar(steps, width)}
+  </Text>
+)
+
+/** What it does now; without a step note, its brief. */
+const nowText = ({ Text }: Els, m: Member) => (
+  <Text wrap="truncate-end" dimColor={isFaded(m.mood)}>
+    {m.steps?.note || m.brief || ' '}
+  </Text>
+)
+
+const titleRow = (els: Els, m: Member) => {
+  const { Box, Text } = els
+  return (
+    <Box flexDirection="row" gap={GAP} height={1}>
+      <Box flexGrow={1} flexShrink={1}>
+        <Text wrap="truncate-end">
+          {nameText(els, m)}
+          <Text dimColor>{m.repo ? `  ${m.repo}` : ''}</Text>
+        </Text>
+      </Box>
+      <Box flexShrink={0}>{stateText(els, m, STATE_GLYPH[m.mood])}</Box>
+    </Box>
+  )
+}
+
+const spriteRow = (els: Els, m: Member, i: number, tick: number, cols: number) => {
+  const { Box, Text } = els
   const quip = quipFor(m.character, m.mood, m.name, Math.floor(tick / QUIP_TICKS))
-  const barW = Math.max(4, Math.min(16, cols - SPRITE_W - 24))
+  const barW = Math.max(4, Math.min(SPRITE_BAR, cols - SPRITE_W - 24))
   return (
     // include=all can list two sessions under one name.
-    <Box key={`${i}:${m.name}`} flexDirection="row" gap={1} marginTop={GAP}>
+    <Box key={`${i}:${m.name}`} flexDirection="row" gap={GAP} marginTop={GAP}>
       <Box flexDirection="column" width={SPRITE_W} flexShrink={0}>
-        {sprite.map((line, y) => (
-          <Text key={String(y)} color={needsYou ? WAITING : color} dimColor={isDim}>
+        {frameFor(m.character, m.mood, tick).map((line, y) => (
+          <Text key={String(y)} color={colorFor(m.name)} dimColor={isFaded(m.mood)}>
             {line}
           </Text>
         ))}
       </Box>
-      <Box flexDirection="column" flexGrow={1}>
+      <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+        {titleRow(els, m)}
+        {nowText(els, m)}
         <Text wrap="truncate-end">
-          <Text bold color={needsYou ? WAITING : undefined} dimColor={isDim}>
-            {m.name}
-          </Text>
-          <Text color={STATE_COLOR[m.mood]} dimColor={isDim}>
-            {' '}
-            {STATE_GLYPH[m.mood]}
+          {m.steps ? barText(els, m, m.steps, barW) : null}
+          <Text dimColor>
+            {m.steps ? ` ${m.steps.done}/${m.steps.total} · ` : ''}
+            <Text italic>{quip}</Text>
           </Text>
         </Text>
-        <Text wrap="truncate-end" dimColor>
-          {m.repo ? `${m.repo} · ` : ''}
-          <Text italic>{quip}</Text>
-        </Text>
-        {m.steps ? (
-          <Text wrap="truncate-end">
-            <Text color={color}>{stepBar(m.steps, barW)}</Text>
-            <Text dimColor>
-              {' '}
-              {m.steps.done}/{m.steps.total}
-              {m.steps.note ? ` ${m.steps.note}` : ''}
-            </Text>
-          </Text>
-        ) : (
-          <Text wrap="truncate-end" dimColor>
-            {m.brief || ' '}
-          </Text>
-        )}
       </Box>
     </Box>
   )
 }
 
-const compactRow = ({ Box, Text }: Els, m: Member, i: number, tick: number, width: CompactColumns) => {
-  const color = colorFor(m.character)
-  const needsYou = m.mood === 'tapping'
-  const isDim = isFaded(m.mood)
+/** Two rows: the bar sits under the small character, and the text gets the rest. */
+const duoRow = (els: Els, m: Member, i: number, tick: number, gap: number) => {
+  const { Box, Text } = els
+  return (
+    <Box key={`${i}:${m.name}`} flexDirection="row" gap={GAP} marginTop={gap}>
+      <Box flexDirection="column" width={MINI_W} flexShrink={0}>
+        <Text color={colorFor(m.name)} dimColor={isFaded(m.mood)}>
+          {miniFrameFor(m.character, m.mood, tick)}
+        </Text>
+        {m.steps ? barText(els, m, m.steps, MINI_W) : null}
+      </Box>
+      <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+        {titleRow(els, m)}
+        <Box flexDirection="row" gap={GAP} height={1}>
+          <Box flexGrow={1} flexShrink={1}>
+            {nowText(els, m)}
+          </Box>
+          <Box flexShrink={0}>
+            <Text dimColor>{m.steps ? `${m.steps.done}/${m.steps.total}` : ''}</Text>
+          </Box>
+        </Box>
+      </Box>
+    </Box>
+  )
+}
+
+const compactRow = (els: Els, m: Member, i: number, tick: number, width: CompactColumns) => {
+  const { Box, Text } = els
   const state = STATE_GLYPH[m.mood]
-  const bar = m.steps && width.barW ? `${stepBar(m.steps, width.barW)} ` : ''
   return (
     <Box key={`${i}:${m.name}`} flexDirection="row" gap={GAP} height={1}>
       <Box width={MINI_W} flexShrink={0}>
-        <Text color={needsYou ? WAITING : color} dimColor={isDim}>
+        <Text color={colorFor(m.name)} dimColor={isFaded(m.mood)}>
           {miniFrameFor(m.character, m.mood, tick)}
         </Text>
       </Box>
       <Box width={width.nameW} flexShrink={0}>
-        <Text wrap="truncate-end" bold color={needsYou ? WAITING : undefined} dimColor={isDim}>
-          {m.name}
-        </Text>
+        {nameText(els, m)}
       </Box>
       <Box width={width.stateW} flexShrink={0}>
-        <Text color={STATE_COLOR[m.mood]} dimColor={isDim}>
+        <Text bold={needsDanny(m.mood)} inverse={needsDanny(m.mood)} color={STATE_COLOR[m.mood]} dimColor={isFaded(m.mood)}>
           {width.hasWord ? state : state.slice(0, 1)}
         </Text>
       </Box>
-      <Box flexGrow={1}>
-        {m.steps ? (
-          <Text wrap="truncate-end">
-            <Text color={color}>{bar}</Text>
+      {m.steps ? (
+        <Box flexShrink={0}>
+          <Text>
+            {width.barW ? barText(els, m, m.steps, width.barW) : null}
             <Text dimColor>
-              {m.steps.done}/{m.steps.total}
-              {m.steps.note ? ` ${m.steps.note}` : ''}
+              {width.barW ? ' ' : ''}
+              {`${m.steps.done}/${m.steps.total}`.padEnd(width.countW)}
             </Text>
           </Text>
-        ) : (
-          <Text wrap="truncate-end" dimColor>
-            {m.brief || ' '}
-          </Text>
-        )}
+        </Box>
+      ) : null}
+      <Box flexGrow={1} flexShrink={1}>
+        {nowText(els, m)}
       </Box>
     </Box>
   )
@@ -130,10 +174,10 @@ const packedRow = ({ Box, Text }: Els, cells: readonly Cell[], y: number, tick: 
   <Box key={`packed:${y}`} flexDirection="row" gap={GAP} height={1}>
     {cells.map(({ member: m, text }, x) => (
       <Text key={String(x)} wrap="truncate-end">
-        <Text color={STATE_COLOR[m.mood]} dimColor={tick % 2 === 1}>
+        <Text bold={needsDanny(m.mood)} inverse={needsDanny(m.mood)} color={STATE_COLOR[m.mood]} dimColor={!needsDanny(m.mood) && tick % 2 === 1}>
           {text.slice(0, 1)}
         </Text>
-        <Text bold color={m.mood === 'tapping' ? WAITING : colorFor(m.character)}>
+        <Text bold color={colorFor(m.name)}>
           {text.slice(1)}
         </Text>
       </Text>
@@ -145,6 +189,7 @@ const packedRow = ({ Box, Text }: Els, cells: readonly Cell[], y: number, tick: 
 const rowsOf = (els: Els, layout: Layout, tick: number, cols: number) => {
   const { Text } = els
   if (layout.view === 'full') return layout.shown.map((m, i) => spriteRow(els, m, i, tick, cols))
+  if (layout.view === 'duo') return layout.shown.map((m, i) => duoRow(els, m, i, tick, layout.gap))
   if (layout.view === 'packed') {
     const { lines, hidden } = layout
     return lines.map((cells, y) => packedRow(els, cells, y, tick, hidden > 0 && y === lines.length - 1 ? moreLabel(hidden) : ''))
@@ -164,8 +209,13 @@ const usageColor = (percent: number): string => (percent >= 90 ? ERROR : percent
 
 const usageRow = ({ Text }: Els, usage: Usage, cols: number) => (
   <Text wrap="truncate-end">
-    {usageLine(usage, cols).map(({ text, percent }, i) => (
-      <Text key={String(i)} color={percent === null ? undefined : usageColor(percent)} dimColor={percent === null}>
+    {usageLine(usage, cols).map(({ text, percent, isBar }, i) => (
+      <Text
+        key={String(i)}
+        color={percent === null ? undefined : usageColor(percent)}
+        backgroundColor={isBar ? TRACK : undefined}
+        dimColor={percent === null}
+      >
         {text}
       </Text>
     ))}

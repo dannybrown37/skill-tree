@@ -5,6 +5,7 @@ import type { Crew, Member, Mood, Steps, Usage } from '../types'
 export const SPRITE_W = 8
 export const SPRITE_H = 3
 export const MINI_W = 7
+const DUO_H = 2
 const BODY_W = 6
 const MAX_MEMBERS = 40
 const MAX_BRIEF = 120
@@ -25,7 +26,6 @@ type Mini = {
 
 type Character = {
   id: string
-  color: string
   rest: Frame
   busy: readonly Frame[]
   tap: readonly Frame[]
@@ -41,7 +41,6 @@ type Character = {
 export const CHARACTERS: Record<string, Character> = {
   tarn: {
     id: 'tarn',
-    color: '#5fa8d3',
     rest: [' ,,,, ', '<(°°)>', '~~~~~~'],
     busy: [
       [' ,,,, ', '<(°o)>', '~^~~^~'],
@@ -69,7 +68,6 @@ export const CHARACTERS: Record<string, Character> = {
   },
   biker: {
     id: 'biker',
-    color: '#e8a33d',
     rest: ['  o   ', ' <|\\  ', '(o)(o)'],
     busy: [
       ['  o   ', ' <|\\  ', '(-)(-)'],
@@ -98,7 +96,6 @@ export const CHARACTERS: Record<string, Character> = {
   },
   robot: {
     id: 'robot',
-    color: '#9aa5b1',
     rest: ['[o_o] ', '/[=]\\ ', ' d b  '],
     busy: [
       ['[o_o] ', '/[=]-o', ' d b  '],
@@ -126,7 +123,6 @@ export const CHARACTERS: Record<string, Character> = {
   },
   wizard: {
     id: 'wizard',
-    color: '#8f8cf4',
     rest: ['  /\\  ', ' (oo) ', ' /##\\ '],
     busy: [
       ['  /\\ *', ' (oo)/', ' /##\\ '],
@@ -154,7 +150,6 @@ export const CHARACTERS: Record<string, Character> = {
   },
   climber: {
     id: 'climber',
-    color: '#d9734e',
     rest: ['  |o  ', '  |\\  ', '  |/\\ '],
     busy: [
       ['  |o/ ', '  |\\  ', '  |/\\ '],
@@ -181,7 +176,6 @@ export const CHARACTERS: Record<string, Character> = {
   },
   crab: {
     id: 'crab',
-    color: '#D97757',
     rest: ['(\\  /)', '(o..o)', "/ '' \\"],
     busy: [
       ['(\\  /)', '(o..o)', "/ '' \\"],
@@ -340,11 +334,20 @@ export const quipFor = (characterId: string, mood: Mood, name: string, slot: num
   return pick(list, hash(`${name}:${mood}`) + slot)
 }
 
-export const colorFor = (characterId: string): string => characterById(characterId).color
+// Mid-tones, so one set reads on dark and light, and none looks like a state colour (amber, red, green).
+// Inside tmux Claude Code rounds them to the 256-colour cube, so each is picked to hold there too.
+export const AGENT_COLORS = ['#4678d6', '#147f96', '#a04ce1', '#cd4ca0', '#787840', '#4c7896'] as const
 
-export const stepBar = (steps: Steps, width: number): string => {
-  const filled = Math.round((width * steps.done) / steps.total)
-  return '█'.repeat(filled) + '░'.repeat(Math.max(0, width - filled))
+export const colorFor = (name: string): string => pick(AGENT_COLORS, hash(name))
+
+const EIGHTHS = ['', '▏', '▎', '▍', '▌', '▋', '▊', '▉'] as const
+
+/** Spaces are the empty part: draw it on a track colour. Only 0 looks empty and only all of it looks full. */
+export const stepBar = ({ done, total }: Steps, width: number): string => {
+  const cells = width * 8
+  const near = Math.round((cells * done) / total)
+  const filled = done <= 0 ? 0 : done >= total ? cells : Math.max(1, Math.min(cells - 1, near))
+  return ('█'.repeat(Math.floor(filled / 8)) + (EIGHTHS[filled % 8] ?? '')).slice(0, width).padEnd(width)
 }
 
 // Text refuses control characters; fleet passes through whatever a brief held.
@@ -423,16 +426,20 @@ export type Cell = { member: Member; text: string }
 
 export type Layout =
   | { view: 'full'; shown: readonly Member[] }
+  | { view: 'duo'; shown: readonly Member[]; gap: number }
   | { view: 'compact'; shown: readonly Member[]; folded: readonly Member[] }
   | { view: 'packed'; lines: readonly (readonly Cell[])[]; hasHeader: boolean; hidden: number }
 
 const RESTING: readonly Mood[] = ['celebrating', 'napping', 'gone']
 
-/** Full sprites if all fit, else a row each. Short of that the done fold, then all who rest; the active never scroll away. */
+/** Full sprites if all fit, else two rows each, else one. Short of that the done fold, then all who rest; the active never scroll away. */
 export const layoutFor = (members: readonly Member[], room: Room): Layout => {
   const { rows } = room
   // The blank row under the header and between sprites: one per agent.
   if (HEADER_ROWS + members.length * (SPRITE_H + GAP) <= rows) return { view: 'full', shown: members }
+  for (const gap of [GAP, 0]) {
+    if (HEADER_ROWS + members.length * (DUO_H + gap) <= rows) return { view: 'duo', shown: members, gap }
+  }
   const active = members.filter(m => !RESTING.includes(m.mood))
   if (HEADER_ROWS + members.length <= rows) return { view: 'compact', shown: members, folded: [] }
 
@@ -509,7 +516,7 @@ const MIN_BAR = 4
 const WIDE_BAR = 8
 const MIN_NOTE = 12
 
-export type CompactColumns = { nameW: number; stateW: number; hasWord: boolean; barW: number }
+export type CompactColumns = { nameW: number; stateW: number; hasWord: boolean; barW: number; countW: number }
 
 /** Names come first: a narrow pane gives up the note, then the state word, then the bar. */
 export const compactColumns = (members: readonly Member[], cols: number): CompactColumns => {
@@ -522,7 +529,7 @@ export const compactColumns = (members: readonly Member[], cols: number): Compac
   const stateW = hasWord ? STATE_W : GLYPH_W
   const spare = left - GAP - stateW
   const barW = spare >= progress(WIDE_BAR) + GAP + MIN_NOTE ? WIDE_BAR : spare >= progress(MIN_BAR) ? MIN_BAR : 0
-  return { nameW, stateW, hasWord, barW }
+  return { nameW, stateW, hasWord, barW, countW }
 }
 
 const MINUTE_MS = 60_000
@@ -585,7 +592,7 @@ export const parseUsageReport = (report: string, now: number): SessionRateLimit[
     return [{ kind, percentUsed: Number(found[1]), ...(resetsAt && { resetsAt }) }]
   })
 
-export type UsagePart = { text: string; percent: number | null }
+export type UsagePart = { text: string; percent: number | null; isBar?: true }
 
 const USAGE_STYLES = [
   { bar: 10, word: 'resets ' },
@@ -598,7 +605,8 @@ const USAGE_GAP = '   '
 const usageParts = ({ windows, asOf }: Usage, { bar, word }: (typeof USAGE_STYLES)[number]): UsagePart[] => [
   ...windows.flatMap(({ label, percent, reset }, i) => [
     { text: `${i > 0 ? USAGE_GAP : ''}${label} `, percent: null },
-    { text: `${bar ? `${stepBar({ done: Math.min(100, percent), total: 100, note: '' }, bar)} ` : ''}${percent}%`, percent },
+    { text: stepBar({ done: Math.min(100, percent), total: 100, note: '' }, bar), percent, isBar: true as const },
+    { text: `${bar ? ' ' : ''}${percent}%`, percent },
     { text: reset ? ` · ${word}${reset}` : '', percent: null },
   ]),
   { text: asOf ? `${USAGE_GAP}as of ${asOf}` : '', percent: null },

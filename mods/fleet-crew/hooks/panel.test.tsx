@@ -151,7 +151,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const scope = { in: 'stage' }
     expect(await ui.find({ type: 'Text', text: 'https-serve', ...scope })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /bike-endless/, ...scope })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /███░░ 3\/5 track gen|3\/5 track gen/, ...scope })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'track gen', ...scope })).toBeDefined()
     // No steps: the brief stands in for the bar.
     expect(await ui.find({ type: 'Text', text: 'Serve over https', ...scope })).toBeDefined()
     // The waiting crab holds up its ? bubble.
@@ -198,7 +198,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       expect(await ui.find({ type: 'Text', text: name, ...scope })).toBeDefined()
     }
     expect(await ui.find({ type: 'Text', text: '? needs you', ...scope })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /█+░+ 3\/7 tests/, ...scope })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^█+[▏▎▍▌▋▊▉]? *3\/7/, ...scope })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: '7 done', ...scope })).toBeDefined()
 
     const frame = async () => JSON.stringify(await ui.drawn(scope))
@@ -299,7 +299,7 @@ test('the top line shows the 5-hour and weekly limits, and goes when there is no
   await $.command.run({ command: 'crew', args: '' } as never)
   const props = { ...PANE.props, bodyColumns: 90 } as const
   const ui = await $.ui.mount({ ...PANE, props, surface: 'terminal' })
-  const line = () => ui.find({ type: 'Text', text: /^5h ███████░░░ 72% · resets .+ {3}week ████░░░░░░ 41% · resets \w{3}$/, in: 'stage' })
+  const line = () => ui.find({ type: 'Text', text: /^5h ███████▎ {3}72% · resets .+ {3}week ████▏ {6}41% · resets \w{3}$/, in: 'stage' })
   expect(await line()).toBeDefined()
   rateLimits = []
   await clock.advance(3000)
