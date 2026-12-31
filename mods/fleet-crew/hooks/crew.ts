@@ -326,6 +326,22 @@ export const miniFrameFor = (characterId: string, mood: Mood, tick: number): str
   return body.padEnd(MINI_W - 1) + pick(MINI_MARK[mood], tick)
 }
 
+type Outsider = { frame: string[]; mark: string; about: string }
+
+// Windows, never characters, so they can't pass for an agent fleet started.
+const TAB: Outsider = { frame: ['╭─────╮ ', '│ tab │ ', '╰─────╯ '], mark: '[tab]', about: 'a tab you opened' }
+const BACKGROUND: Outsider = { frame: ['╭─────╮ ', '│ bg  │ ', '╰─────╯ '], mark: '[bg]', about: 'a background session' }
+
+const outsiderOf = (m: Member): Outsider | null => (m.isManaged ? null : m.isBackground ? BACKGROUND : TAB)
+
+export const aboutOutsider = (m: Member): string | null => outsiderOf(m)?.about ?? null
+
+export const spriteFor = (m: Member, tick: number): string[] => outsiderOf(m)?.frame ?? frameFor(m.character, m.mood, tick)
+
+export const miniSpriteFor = (m: Member, tick: number): string => outsiderOf(m)?.mark.padEnd(MINI_W) ?? miniFrameFor(m.character, m.mood, tick)
+
+const markedName = (m: Member): string => [outsiderOf(m)?.mark, m.name].filter(Boolean).join(' ')
+
 const hash = (s: string): number => {
   let h = 2166136261
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
@@ -389,6 +405,7 @@ const memberOf = (row: unknown): Member | null => {
     repo: clean(repo, 60),
     cwd: clean(cwd, 300),
     isManaged: row.managed === true,
+    isBackground: row.managed !== true && row.where === 'background',
     character: characterFor(repo).id,
     state: clean(row.state, 20),
     mood: moodFor(row.state, steps),
@@ -400,6 +417,9 @@ const memberOf = (row: unknown): Member | null => {
     since: '',
   }
 }
+
+/** Whoever needs the person, then fleet's agents, then the other sessions. */
+const groupOf = (m: Member): number => (needsPerson(m.mood) ? 0 : m.isManaged ? 1 : 2)
 
 export const parseFleet = (stdout: string, include: Include): Crew => {
   let rows: unknown
@@ -413,20 +433,26 @@ export const parseFleet = (stdout: string, include: Include): Crew => {
     .filter(row => include === 'all' || (isRecord(row) && row.managed === true))
     .map(memberOf)
     .filter((m): m is Member => m !== null)
-    .sort((a, b) => URGENCY.indexOf(a.mood) - URGENCY.indexOf(b.mood))
+    .sort((a, b) => groupOf(a) - groupOf(b) || URGENCY.indexOf(a.mood) - URGENCY.indexOf(b.mood))
     .slice(0, MAX_MEMBERS)
   return { members, error: '' }
 }
 
 export type Tally = { mood: Mood; word: string; count: number }
 
-/** How many are in each state. "working" is always there, so an idle crew says so. */
-export const tally = (members: readonly Member[]): Tally[] =>
-  members.length === 0
-    ? []
-    : MOOD_WORD.map(([mood, word]) => ({ mood, word, count: members.filter(m => m.mood === mood).length })).filter(
-        t => t.count > 0 || t.mood === 'busy',
-      )
+/** How many agents are in each state, then the person's tabs and the background sessions. "working" is there for any agents, so an idle crew says so. */
+export const tally = (members: readonly Member[]): Tally[] => {
+  const agents = members.filter(m => m.isManaged)
+  const background = members.filter(m => m.isBackground).length
+  const tabs = members.length - agents.length - background
+  return [
+    ...MOOD_WORD.map(([mood, word]) => ({ mood, word, count: agents.filter(m => m.mood === mood).length })).filter(
+      t => t.count > 0 || (t.mood === 'busy' && agents.length > 0),
+    ),
+    ...(tabs > 0 ? [{ mood: 'napping' as const, word: tabs === 1 ? 'tab' : 'tabs', count: tabs }] : []),
+    ...(background > 0 ? [{ mood: 'napping' as const, word: 'background', count: background }] : []),
+  ]
+}
 
 const HEADER_ROWS = 1
 const FOLD_ROWS = 1
@@ -533,7 +559,19 @@ export const BACK_LABEL = '‹ back'
 export const JUMP_LABEL = '⏎ jump to it'
 
 /** fleet reads a leading dash as an option, and a cleaned or cut name is not the agent's own. */
-export const canJump = ({ id, name, isManaged }: Member): boolean => isManaged && /^[\w.][\w./-]*$/.test(name) && id.startsWith(`${name}\n`)
+export const isFleetSafe = ({ id, name, isManaged }: Member): boolean => isManaged && /^[\w.][\w./-]*$/.test(name) && id.startsWith(`${name}\n`)
+
+const isMidway = ({ steps }: Member): boolean => steps !== null && steps.done < steps.total
+
+/**
+ * Who `/clear` sends home. Partway through its steps, an idle agent may be waiting on a background
+ * job, and a gone one was cut off (a tmux or WSL restart), so both stay.
+ */
+export const leavers = (members: readonly Member[]): string[] =>
+  members
+    .filter(isFleetSafe)
+    .filter(m => m.state === 'exited' || (['gone', 'napping', 'celebrating'].includes(m.mood) && !isMidway(m)))
+    .map(m => m.name)
 
 export type Detail = { others: readonly (readonly Cell[])[]; hidden: number; targets: readonly Target[] }
 
@@ -546,14 +584,14 @@ export const detailOf = (members: readonly Member[], open: Member, room: Room): 
   const others = strip?.view === 'packed' ? strip.lines : []
   const y = others.length
   const targets: Target[] = [...others.flatMap(cellTargets), { x: 0, y, w: BACK_LABEL.length, h: 1, action: { kind: 'back' } }]
-  if (canJump(open)) targets.push({ x: BACK_LABEL.length + ACTION_GAP, y, w: JUMP_LABEL.length, h: 1, action: { kind: 'jump' } })
+  if (isFleetSafe(open)) targets.push({ x: BACK_LABEL.length + ACTION_GAP, y, w: JUMP_LABEL.length, h: 1, action: { kind: 'jump' } })
   return { others, hidden: strip?.view === 'packed' ? strip.hidden : 0, targets }
 }
 
 export const moreLabel = (hidden: number): string => `+${hidden} more`
 
 const cellText = (m: Member, hasSteps: boolean): string =>
-  `${STATE_GLYPH[m.mood].slice(0, GLYPH_W)} ${m.name}${hasSteps && m.steps ? ` ${m.steps.done}/${m.steps.total}` : ''}`
+  `${STATE_GLYPH[m.mood].slice(0, GLYPH_W)} ${markedName(m)}${hasSteps && m.steps ? ` ${m.steps.done}/${m.steps.total}` : ''}`
 
 const lineWidth = (line: readonly Cell[]): number => line.reduce((w, c) => w + c.text.length + GAP, -GAP)
 
@@ -594,7 +632,7 @@ export const foldedLine = (folded: readonly Member[], cols: number): string => {
     .filter(t => t.count > 0)
     .map(t => `${t.count} ${t.word}`)
     .join(' · ')
-  const named = [counts, ...folded.map(m => m.name)].join(' ')
+  const named = [counts, ...folded.map(markedName)].join(' ')
   return named.length <= cols ? named : counts
 }
 

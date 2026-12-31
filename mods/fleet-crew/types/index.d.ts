@@ -9,6 +9,8 @@ export type Member = {
   repo: string
   cwd: string
   isManaged: boolean
+  /** A session with no window of its own: neither fleet's nor a tab the person opened. */
+  isBackground: boolean
   character: string
   state: string
   mood: Mood

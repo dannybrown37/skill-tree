@@ -32,7 +32,7 @@ const ROWS = [
   },
 ]
 
-type World = { store?: Record<string, boolean>; env?: Record<string, string>; sounds?: number; jumps?: string[][]; jumpFails?: string; madeAt?: number;  placement?: string | undefined; runs: string[][]; checks: string[][]; report: string; out: { stdout: string; exitCode: number; stderr: string }; panes: string[]; slowPanes?: boolean }
+type World = { stuck?: string; wakes?: string; store?: Record<string, boolean>; env?: Record<string, string>; sounds?: number; jumps?: string[][]; jumpFails?: string; madeAt?: number;  placement?: string | undefined; runs: string[][]; checks: string[][]; report: string; out: { stdout: string; exitCode: number; stderr: string }; panes: string[]; slowPanes?: boolean }
 
 async function boot($: Engine, on: On, world: World) {
   const clock = mock.clock(on, { now: 0 })
@@ -71,6 +71,11 @@ async function boot($: Engine, on: On, world: World) {
       return { value: { stdout: '', stderr: world.jumpFails ?? '', exitCode: world.jumpFails ? 1 : 0, isStdoutTruncated: false, isStderrTruncated: false } }
     }
     world.runs.push([...e.argv])
+    if (e.argv[1] === 'rm') {
+      if (world.wakes) world.out.stdout = world.out.stdout.replace(`"name":"${world.wakes}","kind":"claude","state":"idle"`, `"name":"${world.wakes}","kind":"claude","state":"working"`)
+      const isStuck = e.argv[2] === world.stuck
+      return { value: { stdout: '', stderr: '', exitCode: isStuck ? 1 : 0, isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     return { value: { ...world.out, isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('fs.stat', (_$, e) => {
@@ -646,3 +651,58 @@ for (const [name, over, text] of toasts) {
     await ui.unmount()
   })
 }
+
+const full = { done: 2, total: 2, note: '' }
+const CLEARABLE = [
+  { ...ROWS[0], name: 'done-one', state: 'idle', steps: full },
+  { ...ROWS[0], name: 'idle-one', state: 'idle', steps: null },
+  { ...ROWS[0], name: 'exited-one', state: 'exited' },
+  { ...ROWS[0], name: 'gone-one', state: 'gone', steps: full },
+  { ...ROWS[0], name: 'cut-off', state: 'gone' },
+  { ...ROWS[0], name: 'midway', state: 'idle' },
+  { ...ROWS[0], name: 'busy-one', state: 'working', steps: full },
+  { ...ROWS[0], name: 'asking', state: 'waiting', steps: full },
+  { ...ROWS[0], name: 'broken', state: 'error', steps: full },
+  { ...ROWS[0], name: 'later', state: 'scheduled', steps: null },
+  { ...ROWS[0], name: 'my-chat', state: 'idle', steps: null, managed: false },
+  { ...ROWS[0], name: '--force', state: 'idle', steps: null },
+  { ...ROWS[0], name: 'x'.repeat(61), state: 'exited' },
+]
+const ALL_LEAVERS = ['done-one', 'exited-one', 'gone-one', 'idle-one']
+
+const endings: [string, { reason: string; env?: Record<string, string>; stuck?: string; wakes?: string }, string[]][] = [
+  ['/clear removes only finished, idle and gone fleet agents', { reason: 'clear' }, ALL_LEAVERS],
+  ['one failed removal does not stop the rest', { reason: 'clear', stuck: 'done-one' }, ALL_LEAVERS],
+  ['an agent that starts work again during the tidy stays', { reason: 'clear', wakes: 'idle-one' }, ALL_LEAVERS.filter(n => n !== 'idle-one')],
+  ['/clear inside a fleet agent removes nobody', { reason: 'clear', env: { FLEET_AGENT: 'done-one' } }, []],
+  ['quitting removes nobody', { reason: 'prompt_input_exit' }, []],
+]
+async function end($: Engine, on: On, reason: string, more: Partial<World>): Promise<{ world: World; toasts: string[]; removed: string[] }> {
+  const world: World = { ...fresh(), ...more, out: { stdout: JSON.stringify(CLEARABLE), exitCode: 0, stderr: '' } }
+  const toasts: string[] = []
+  on('ui.toast', (_$, e) => {
+    toasts.push(e.text)
+    return { value: undefined } as never
+  })
+  on('session.end', (_$, e) => ({ sessionId: e.sessionId }) as never)
+  const clock = await boot($, on, world)
+  await $.session.end({ reason, sessionId: 's', resume: {} } as never)
+  await clock.advance(100)
+  return { world, toasts, removed: world.runs.filter(r => r[1] === 'rm').map(r => r.slice(2).join(' ')).sort() }
+}
+for (const [name, { reason, ...more }, expected] of endings) {
+  test(name, async ($, on) => {
+    const { removed, toasts } = await end($, on, reason, more)
+    expect(removed).toEqual(expected)
+    expect(toasts.some(t => t.includes('fleet rm failed: done-one'))).toBe(more.stuck !== undefined)
+  })
+}
+
+test('tidyOnClear off leaves the crew alone', { options: { tidyOnClear: false } }, async ($, on) => {
+  expect((await end($, on, 'clear', {})).removed).toEqual([])
+})
+
+test('/clear refreshes an open panel', async ($, on) => {
+  const { world } = await end($, on, 'clear', { panes: ['fleet-crew'] })
+  expect(world.runs.at(-1)).toEqual(['/d/scripts/fleet.sh', 'ls', '--json'])
+})

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import {
   AGENT_COLORS,
+  aboutOutsider,
   CHARACTERS,
   MINI_W,
   SPRITE_H,
@@ -10,7 +11,7 @@ import {
   colorFor,
   compactColumns,
   agentTargets,
-  canJump,
+  isFleetSafe,
   detailOf,
   fleetScript,
   foldedLine,
@@ -19,9 +20,11 @@ import {
   hitAt,
   layoutFor,
   miniFrameFor,
+  miniSpriteFor,
   moreLabel,
   moodFor,
   parseFleet,
+  spriteFor,
   parseSteps,
   quipFor,
   repoFromCwd,
@@ -203,6 +206,7 @@ describe('parseFleet', () => {
           repo: 'the-letter-station',
           cwd: row.cwd,
           isManaged: true,
+          isBackground: false,
           character: 'biker',
           state: 'working',
           mood: 'busy',
@@ -343,6 +347,7 @@ const member = (name: string, mood: Mood, steps: Member['steps'] = null): Member
   repo: '',
   cwd: '',
   isManaged: true,
+  isBackground: false,
   character: 'crab',
   state: '',
   mood,
@@ -745,7 +750,7 @@ describe('stepTo', () => {
   test('nobody aboard', () => expect(stepTo([], null, 1)).toBeNull())
 })
 
-describe('canJump', () => {
+describe('isFleetSafe', () => {
   const cases: [string, string, boolean][] = [
     ['map-tiles', 'map-tiles', true],
     ['v1.2_x', 'v1.2_x', true],
@@ -757,11 +762,11 @@ describe('canJump', () => {
     ['', '', false],
   ]
   for (const [name, raw, want] of cases) {
-    test(`${raw || '(none)'} shown as ${name || '(none)'}`, () => expect(canJump({ ...member(name, 'busy'), id: `${raw}\n/p` })).toBe(want))
+    test(`${raw || '(none)'} shown as ${name || '(none)'}`, () => expect(isFleetSafe({ ...member(name, 'busy'), id: `${raw}\n/p` })).toBe(want))
   }
 })
 
-test('an agent fleet did not start cannot be jumped to', () => expect(canJump({ ...member('a', 'busy'), id: 'a\n/p', isManaged: false })).toBe(false))
+test('an agent fleet did not start cannot be jumped to', () => expect(isFleetSafe({ ...member('a', 'busy'), id: 'a\n/p', isManaged: false })).toBe(false))
 
 describe('detailOf', () => {
   test('every other agent that needs a person is drawn or counted, at any width', () => {
@@ -787,5 +792,43 @@ describe('detailOf', () => {
     const { others, targets } = detailOf(crew, crew[0] as Member, { cols: 60, rows: 20 })
     expect(others).toEqual([])
     expect(hitAt(targets, 2, 0)).toEqual({ kind: 'back' })
+  })
+})
+
+describe('tabs the person opened', () => {
+  const tab = (name: string, mood: Mood): Member => ({ ...member(name, mood), isManaged: false })
+
+  for (const mood of ['busy', 'tapping', 'napping', 'celebrating', 'dizzy', 'gone', 'booting'] as const) {
+    test(`${mood}: a window, never a character`, () => {
+      expect(miniSpriteFor(tab('tarn', mood), 0)).toBe('[tab]  ')
+      expect(spriteFor(tab('tarn', mood), 0)[1]).toBe('│ tab │ ')
+      expect(miniSpriteFor(member('tarn', mood), 0)).not.toContain('tab')
+    })
+  }
+
+  test('they are counted apart from the agents', () => {
+    const words = (members: Member[]) => tally(members).map(t => `${t.count} ${t.word}`)
+    expect(words([member('a', 'celebrating'), tab('b', 'napping'), tab('c', 'busy')])).toEqual(['0 working', '1 done', '2 tabs'])
+    expect(words([tab('b', 'busy')])).toEqual(['1 tab'])
+  })
+
+  test('a background session is not a tab', () => {
+    const row = { name: 'helper', state: 'working', managed: false, where: 'background', cwd: '/p/x', message: '', steps: null }
+    const members = parseFleet(JSON.stringify([row, { ...row, name: 'tarn', where: 'tmux Session:claude' }]), 'all').members
+    expect(members.map(m => miniSpriteFor(m, 0).trim())).toEqual(['[bg]', '[tab]'])
+    expect(members.map(aboutOutsider)).toEqual(['a background session', 'a tab you opened'])
+    expect(tally(members).map(t => `${t.count} ${t.word}`)).toEqual(['1 tab', '1 background'])
+  })
+
+  test('they come after every agent, unless one needs the person', () => {
+    const row = (name: string, state: string, managed: boolean) => ({ name, state, managed, cwd: '/p/x', message: '', steps: null })
+    const rows = [row('t-busy', 'working', false), row('t-ask', 'waiting', false), row('a-gone', 'gone', true), row('a-busy', 'working', true)]
+    expect(parseFleet(JSON.stringify(rows), 'all').members.map(m => m.name)).toEqual(['t-ask', 'a-busy', 'a-gone', 't-busy'])
+  })
+
+  test('shared rows and the folded line mark them too', () => {
+    const layout = layoutFor([member('a', 'busy'), tab('tarn', 'busy'), member('b', 'busy')], { cols: 60, rows: 2 })
+    expect(layout.view === 'packed' && layout.lines.flat().map(c => c.text)).toEqual(['⚙ a', '⚙ [tab] tarn', '⚙ b'])
+    expect(foldedLine([member('a', 'celebrating'), tab('tarn', 'napping')], 80)).toContain('[tab] tarn')
   })
 })

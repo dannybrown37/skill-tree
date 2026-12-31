@@ -94,8 +94,19 @@ over twice the pace, or when more than 8 hours would be left. Time spent waiting
 pace, so an agent that waited long looks slower than it is. The panel times a step from when it first sees
 it done, so just after opening the estimate can be too long.
 
-The next line counts each state. Below, the crew is sorted needs you, error, working, starting,
-done, idle, gone, so a short panel shows the active agents first.
+With `include: all` the panel also lists the chats you opened yourself. They never get a character or a
+colour: each is a plain `[tab]`, below the agents (above them only when it needs you).
+Claude sessions with no window of their own are marked `[bg]`.
+
+```
+0 working · 1 done · 2 tabs
+<(^^)>* map-tiles      ✓ done      ████████ 7/7 PR open
+[tab]   paper-shop     · idle
+[tab]   tarn           ⚙ working
+```
+
+The next line counts the agents in each state, then your tabs. Below, the crew is sorted needs you, error,
+working, starting, done, idle, gone, so a short panel shows the active agents first.
 
 The panel picks its view from the rows and columns it has:
 
@@ -168,7 +179,12 @@ it on plays it once.
   hook calls. Reduced motion (the terminal's setting or the desktop's) holds a still frame; so
   does an unfocused window. VS Code and mobile get the still frame.
 - Options: `include` (`managed`: agents `fleet new` started, the default; `all`: every session
-  fleet sees), `fleetCommand`.
+  fleet sees), `fleetCommand`, `tidyOnClear` (on by default).
+- `/clear` runs `fleet rm` on every fleet agent that is done, idle, exited or gone, panel open or
+  not. Worktrees and branches stay. It keeps agents that work, are scheduled, need you or hit an
+  error; idle or gone ones partway through their steps (they may wait on a background job, or were
+  cut off by a restart); and sessions fleet did not start.
+  `/clear` inside a fleet agent removes nobody. Turn it off with `tidyOnClear`.
 
 ## Develop
 
