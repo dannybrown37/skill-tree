@@ -48,6 +48,7 @@ just eval threat-model                          # 4 cases (design doc, privacy p
 just eval postmortem                            # 6 cases (blaming chat, half page, not worth it, no invented facts, 2 negative triggers)
 just eval sql-review                            # 6 cases (slow list, unsafe rebuild, locked, clean control, Postgres, negative trigger)
 just eval static-preview                        # 4 cases (existing command, private repo, clean-up, negative trigger)
+just eval open-pr                               # 2 cases (body with private data nearby, negative trigger)
 just eval debug-ci --runs 3                    # more samples per case
 just eval ui-designer --ablation with-without  # also run without the plugin, report the delta
 ```
@@ -92,6 +93,7 @@ just eval ui-designer --ablation with-without  # also run without the plugin, re
 | `observability-review` | `claude plugin eval` | fires on "could we debug this in production", read-only, with three walks from symptom to cause and a fix-and-proof table with source links; finds bearer tokens in the log, a raw path and customer id as metric labels, a worker error with no order or cause, and a request id lost at the queue, without flagging a cache error that is recorded elsewhere; on a one-person app finds a job that logs success after a hidden error and an unrotated Docker log, with no metrics server or vendor; nothing worth fixing on a clean app; no trigger on "what happens when payments are down" or Lambda logger set-up |
 | `api-design-review` | `claude plugin eval` | fires on "review my OpenAPI file" and "is this a breaking change", read-only, with three client calls and a fix-and-proof table with source links; on a new billing API finds a list with no paging, a payment that can charge twice, a declined card sent as 200, float money and a note that can't be cleared, without flagging camelCase or `/v1`; on a branch marks a rename, a new status and new paging as breaking for the installed app and two additions as safe; says a one-client app needs no version; nothing worth fixing on a clean spec; no trigger on "can one customer read another's invoices" or the API of a Python class |
 | `static-preview` | `claude plugin eval` | runs the project's own preview command and gives the link; on a private repo says the link is public and asks before the first deploy; lists old previews and waits before deleting; no trigger on writing a PR description |
+| `open-pr` | `claude plugin eval` | writes a one-sentence, diagram-first body; keeps a customer and a hostname from the branch's notes out of it and warns about the file; claims no tests it didn't run; pushes nothing when only text was asked for; no trigger on a code question |
 | `split-pr` | `claude plugin eval` | fires without a slash command; plan cuts by concern (rename alone, tests with code) and slices along ticket files with the Jira key in branch names; waits for approval with no branch, commit, or push; no trigger on splitting a function |
 | `handoff` | `handoff/run.py` | write a handoff, resume it in a fresh session, judge what survived |
 
