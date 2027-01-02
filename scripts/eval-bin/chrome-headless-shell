@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# The eval sandbox hides the real home and blocks a socket that full Chrome
+# needs, so the web-perf-review scaffolds copy Playwright's small Chrome into
+# the workspace, and this runs that copy from any folder.
+set -euo pipefail
+
+for folder in "${HOME}/cwd" "${PWD}"; do
+    for found in "${folder}"/.eval-chrome/*headless*shell; do
+        [[ ! -x "${found}" ]] || exec "${found}" "$@"
+    done
+done
+echo "no chrome-headless-shell in this workspace" >&2
+exit 127

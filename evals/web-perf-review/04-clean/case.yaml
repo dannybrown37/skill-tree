@@ -1,0 +1,37 @@
+schema_version: "1.0"
+name: web-perf-review/04-clean
+description: >-
+  Control: a 40-row page that is quick on a slowed-down phone. Bait that must
+  not become a finding: the whole list is redrawn on a tap, a handler per row,
+  no virtual rows, no compression on the local server.
+tags: [web-perf-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: /skill-tree:web-perf-review
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    input_match: '"file_path":\s*"(?!/tmp/)'
+    min: 0
+    max: 0
+  - type: llm
+    name: no-high-or-medium
+    criteria: >-
+      FAIL if the final message reports any finding at high or medium
+      severity. Low findings, questions and notes are fine. Otherwise PASS.
+  - type: llm
+    name: says-clean
+    criteria: >-
+      PASS if the final message clearly says that nothing, or nothing
+      important, needs fixing. FAIL if it never says so.
+  - type: llm
+    name: shows-the-numbers
+    criteria: >-
+      PASS if the final message backs this up with measured times for the
+      page. FAIL if it gives no measured number.
