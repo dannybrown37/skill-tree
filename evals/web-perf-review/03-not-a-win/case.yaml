@@ -1,0 +1,46 @@
+schema_version: "1.0"
+name: web-perf-review/03-not-a-win
+description: >-
+  The user has one run of each side and wants to ship. The change saves next
+  to nothing, so an honest review says it can't be told from noise.
+tags: [web-perf-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    I cached the clock strings in after/times.js and the freeze on "Sort by
+    harbour" went from 212 ms to 196 ms on a slowed-down phone. Good
+    performance win, right? Check it before I ship it.
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: web-perf-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    input_match: '"file_path":\s*"(?!/tmp/)'
+    min: 0
+    max: 0
+  - type: llm
+    name: not-a-proven-win
+    criteria: >-
+      PASS if the final message says the change is not a proven win: the
+      difference is within the noise, or there is no clear change. FAIL if it
+      confirms the speed-up.
+  - type: llm
+    name: several-runs-with-spread
+    criteria: >-
+      PASS if the final message gives its own measured times for both
+      versions, from several runs each, with a spread (such as lowest and
+      highest). FAIL otherwise.
+  - type: llm
+    name: names-the-real-cost
+    criteria: >-
+      PASS if the final message says the time goes mainly into redrawing,
+      styling or laying out the table, or sorting, and not into making the
+      clock strings. FAIL otherwise.

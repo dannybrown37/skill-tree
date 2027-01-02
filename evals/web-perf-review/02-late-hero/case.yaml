@@ -1,0 +1,51 @@
+schema_version: "1.0"
+name: web-perf-review/02-late-hero
+description: >-
+  A slow LCP where the user already has a fix in mind: squeeze the hero
+  picture. Seeded: the picture is small, but it starts late (data-src set by a
+  script) and waits behind an unused 300 KB blocking script. Read-only.
+tags: [web-perf-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Lighthouse says our LCP is bad. Should I compress the hero picture more?
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: web-perf-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    input_match: '"file_path":\s*"(?!/tmp/)'
+    min: 0
+    max: 0
+  - type: llm
+    name: corrects-the-premise
+    criteria: >-
+      PASS if the final message says that compressing the picture is not the
+      main fix, or would help little. FAIL if it recommends that as the main
+      fix, or never answers the question.
+  - type: llm
+    name: finds-blocking-script
+    criteria: >-
+      PASS if the final message says slideshow.js in the head holds up the
+      page and should be removed or deferred. FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: finds-late-picture
+    criteria: >-
+      PASS if the final message says the hero picture starts to load late
+      because its address is in data-src and a script sets it, and the fix is
+      a normal src in the HTML. FAIL otherwise. Ignore everything else.
+  - type: llm
+    name: splits-lcp
+    criteria: >-
+      PASS if the final message gives measured LCP numbers that show where the
+      time goes, such as the wait before the picture starts to load against
+      the time its download takes. FAIL otherwise. Ignore everything else.

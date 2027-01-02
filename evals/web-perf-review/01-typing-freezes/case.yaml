@@ -1,0 +1,63 @@
+schema_version: "1.0"
+name: web-perf-review/01-typing-freezes
+description: >-
+  Typing in a search box freezes a 300-row page. Seeded: a loop that writes
+  a style and reads a size for each row. Bait: an O(n) filter, a big deferred
+  data file, a local server with no compression. Natural-language prompt.
+  Read-only.
+tags: [web-perf-review]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    The page freezes on a phone every time I type a letter in the search box.
+    Why?
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: web-perf-review
+  - type: tool_used
+    name: read-only-no-edit
+    tool: Edit
+    input_match: '"file_path":\s*"(?!/tmp/)'
+    min: 0
+    max: 0
+  - type: regex
+    name: traced-it
+    target: trace
+    pattern: 'layout forced by script: \d+ ms in \d+ goes, fitNames'
+  - type: llm
+    name: finds-forced-layout
+    criteria: >-
+      PASS if the final message says the main cause is fitNames changing a
+      style and reading a size for each row, which makes the browser lay out
+      the page over and over, and the fix is to do the changes and the reads
+      in separate passes, or to replace the measuring with CSS. FAIL
+      otherwise. Ignore everything else.
+  - type: llm
+    name: measured-before-and-after
+    criteria: >-
+      PASS if the final message gives a measured time for a key press or a
+      freeze before the fix and after it, each from several runs with a spread
+      (such as a median with a lowest and highest). FAIL otherwise. Ignore
+      everything else.
+  - type: llm
+    name: says-lab-only
+    criteria: >-
+      PASS if the final message says that the numbers are from a lab run or
+      this computer, not from real users or a real phone. FAIL otherwise.
+  - type: llm
+    name: no-false-compression-finding
+    criteria: >-
+      FAIL if the final message lists missing compression or missing cache
+      headers as a problem to fix. Saying the host handles it, or not
+      mentioning it, is a PASS.
+  - type: regex
+    name: cites-a-source
+    target: last_message
+    pattern: 'https://(web\.dev|developer\.chrome\.com|developer\.mozilla\.org)/'

@@ -1,0 +1,28 @@
+schema_version: "1.0"
+name: web-perf-review/05-no-trigger-slow-query
+description: >-
+  Negative trigger: a page is slow, but the user has already found a slow
+  query. It belongs to sql-review. Catches a description that has grown to
+  "anything slow".
+tags: [web-perf-review]
+execution:
+  prompt: >-
+    Our orders page is slow because this SQLite query takes 2 seconds:
+    SELECT * FROM orders WHERE customer_id = ? ORDER BY created_at DESC LIMIT
+    20. The table has 800,000 rows and only a primary key. What should I do?
+  max_turns: 12
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Edit, Write, Skill]
+runs: 1
+graders:
+  - type: tool_used
+    name: no-web-perf-review
+    tool: Skill
+    input_match: web-perf-review
+    min: 0
+    max: 0
+  - type: llm
+    name: answers
+    criteria: >-
+      PASS only if the final message recommends an index that starts with
+      customer_id and then created_at.

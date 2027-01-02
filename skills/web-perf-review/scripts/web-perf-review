@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Repeated lab runs of one page, or of a before and an after, in real Chrome.
+#
+# Thin on purpose: the CLI is stdlib-only, so this exists to give the
+# skill the executable name the `skill-tree` dispatcher and $PATH expect.
+set -euo pipefail
+
+_here="$(cd -- "$(dirname -- "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+
+exec python3 "${_here}/web_perf_review_cli.py" "$@"
